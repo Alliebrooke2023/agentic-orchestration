@@ -1,7 +1,7 @@
 // node --test jarvis/tests
 import test from "node:test";
 import assert from "node:assert/strict";
-import { classify, Holder, Pacer, pinchInfo } from "../gestures.js";
+import { classify, FrameGate, handCount, Holder, Pacer, pinchInfo } from "../gestures.js";
 import { makeHand, H } from "./fake_hands.mjs";
 
 test("classifies static poses", () => {
@@ -71,4 +71,23 @@ test("pacer spaces detection by recent cost, clamped", () => {
   for (let i = 0; i < 40; i++) p.done(0, 900); // stall
   assert.equal(p.gap, 250);
   assert.ok(p.fps >= 1);
+});
+
+test("FrameGate keeps one frame in flight and drops a stalled one", () => {
+  const g = new FrameGate(2000);
+  assert.equal(g.take(0), true);
+  assert.equal(g.take(100), false, "second frame waits");
+  g.release();
+  assert.equal(g.take(150), true);
+  assert.equal(g.take(2100), false, "still under the stall limit");
+  assert.equal(g.take(2150), true, "stalled frame dropped");
+  assert.equal(g.stalls, 1);
+});
+
+test("handCount defaults to one hand, ?hands=2 opts into two", () => {
+  assert.equal(handCount(""), 1);
+  assert.equal(handCount("?test=1"), 1);
+  assert.equal(handCount("?hands=2"), 2);
+  assert.equal(handCount("?test=1&hands=2"), 2);
+  assert.equal(handCount("?hands=22"), 1);
 });

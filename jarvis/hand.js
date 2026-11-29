@@ -1,6 +1,6 @@
 // jarvis/hand.js -- HUD logic. Camera turns ON only by a tap. Nothing is stored or sent.
 import * as THREE from "./vendor/three.module.js";
-import { classify, pinchInfo, Holder, Pacer } from "./gestures.js";
+import { classify, pinchInfo, Holder, Pacer, FrameGate, handCount } from "./gestures.js";
 import { camOptions, pickCam } from "./cams.js";
 const $ = (id) => document.getElementById(id), TEST = location.search.includes("test=1");
 let lastLine = "", reps = 0; // repeated lines collapse to "reset (x3)"
@@ -53,7 +53,7 @@ let target = 1, lastPinch = null, lastTwo = null, map = {};
 const goal = new THREE.Vector3(); // point = the object follows your index fingertip in 3D
 fetch("config").then((x) => x.json()).then((c) => {
   map = c.commands || {};
-  $("map").innerHTML = Object.entries(map).map(([g, cmd]) => `<div>${esc(g)} → ${esc(cmd)}</div>`).join("") + "<div>hold 1s to propose · thumbs-up = YES · open palm = NO/reset</div><div>pinch+drag → rotate · 2-hand pinch → zoom</div>" + (c.swarm ? "" : "<div style='color:var(--w)'>swarm not found: commands disabled</div>");
+  $("map").innerHTML = Object.entries(map).map(([g, cmd]) => `<div>${esc(g)} → ${esc(cmd)}</div>`).join("") + "<div>hold 1s to propose · thumbs-up = YES · open palm = NO/reset</div><div>pinch+drag → rotate" + (NUM_HANDS > 1 ? " · 2-hand pinch → zoom" : " · add ?hands=2 for 2-hand zoom") + "</div>" + (c.swarm ? "" : "<div style='color:var(--w)'>swarm not found: commands disabled</div>");
 }).catch(() => {});
 // ---- YES gate: a gesture only proposes; thumbs-up or the YES button runs it. One action, one yes.
 let pending = null, pendTimer = 0;
@@ -120,7 +120,8 @@ requestAnimationFrame(frame);
 window.jarvis = { feed: (list) => onHands(list, performance.now()), classify, holo, goal, answer, get pending() { return pending; } };
 
 // ---- vision: OFF by default. Only a tap turns it ON. Code may turn it OFF, never ON.
-let stream = null, lmk = null, live = false, lastSeen = 0, raf = 0, delegate = "?";
+let stream = null, trk = null, live = false, lastSeen = 0, raf = 0, delegate = "?";
+const NUM_HANDS = handCount(location.search);
 const IDLE_OFF_MS = 5 * 60 * 1000;
 function lamp(on) {
   $("lamp").textContent = on ? "CAMERA LIVE" : "CAMERA OFF"; $("lamp").classList.toggle("on", on);
@@ -132,12 +133,35 @@ function visionOff(why) {
   stream = null; $("v").srcObject = null; lamp(false); onHands([], performance.now());
   $("g").textContent = "vision off"; if (why) log("vision off: " + esc(why));
 }
-async function loadModel() {
+async function loadModel() { // main-thread fallback when the worker can't start
   const { FilesetResolver, HandLandmarker } = await import("./vendor/vision_bundle.mjs");
   const files = await FilesetResolver.forVisionTasks(new URL("vendor/wasm", location.href).href);
-  const opts = (delegate) => ({ baseOptions: { modelAssetPath: "vendor/hand_landmarker.task", delegate }, runningMode: "VIDEO", numHands: 2 });
+  const opts = (delegate) => ({ baseOptions: { modelAssetPath: "vendor/hand_landmarker.task", delegate }, runningMode: "VIDEO", numHands: NUM_HANDS });
   try { const m = await HandLandmarker.createFromOptions(files, opts("GPU")); delegate = "GPU"; return m; }
   catch { log("GPU busy or missing, using CPU"); delegate = "CPU"; return HandLandmarker.createFromOptions(files, opts("CPU")); }
+}
+// tracking worker: detection runs off the main thread so the HUD never waits on a slow CPU
+function startWorker(forceCpu) {
+  return new Promise((ok, bad) => {
+    const w = new Worker("hand_worker.js");
+    const fail = (why) => { clearTimeout(t); w.terminate(); bad(new Error(why)); };
+    const t = setTimeout(() => fail("worker start timed out"), forceCpu ? 60000 : 20000);
+    w.onerror = (e) => fail(e.message || "worker failed to load");
+    w.onmessage = ({ data }) => {
+      if (data.type === "ready") { clearTimeout(t); w.onmessage = w.onerror = null; ok({ w, d: data.delegate }); }
+      else if (data.type === "init-error") fail(data.message);
+    };
+    w.postMessage({ type: "init", numHands: NUM_HANDS, forceCpu });
+  });
+}
+async function loadTracker() { // ?worker=0 forces the old main-thread path, for comparing
+  if (!/[?&]worker=0(?:&|$)/.test(location.search)) {
+    try {
+      const { w, d } = await startWorker(false).catch(() => startWorker(true));
+      delegate = `worker/${d}`; return { worker: w };
+    } catch (e) { log("tracking worker failed, using main thread: " + esc(e.message)); }
+  }
+  const lmk = await loadModel(); delegate = `main/${delegate}`; return { lmk };
 }
 // ---- camera picker: built-in or USB. Labels show once the browser has camera permission.
 const store = { get: () => { try { return localStorage.getItem("jarvis.cam"); } catch { return null; } },
@@ -159,7 +183,7 @@ refreshCams();
 async function visionOn() { // called only from a user action (button tap or camera pick while live)
   try {
     $("g").textContent = "starting";
-    lmk = lmk || (await loadModel());
+    trk = trk || (await loadTracker());
     const id = $("cam").value;
     stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 }, ...(id ? { deviceId: { exact: id } } : {}) }, audio: false });
     const label = stream.getVideoTracks()[0].label;
@@ -171,17 +195,33 @@ async function visionOn() { // called only from a user action (button tap or cam
     live = true; lastSeen = performance.now(); lamp(true); $("g").textContent = "online";
     stream.getVideoTracks()[0].onended = () => visionOff("camera ended");
     let lt = -1;
-    const pacer = new Pacer(); window.jarvis.pacer = pacer; // slow CPU: skip frames instead of lagging
+    const pacer = new Pacer(), gate = new FrameGate(); window.jarvis.pacer = pacer; // slow CPU: skip frames, never queue them
+    let sentAt = 0;
+    const got = (found, now) => {
+      pacer.done(sentAt, now);
+      if (pacer.n === 30) log(`tracking on ${delegate}, ${NUM_HANDS} hand${NUM_HANDS > 1 ? "s" : ""}: ${Math.round(pacer.avg)} ms per frame, ~${pacer.fps} fps`);
+      if (found.length) lastSeen = now;
+      onHands(found, now); window.jarvis.frames = (window.jarvis.frames || 0) + 1;
+    };
+    if (trk.worker) trk.worker.onmessage = ({ data }) => {
+      gate.release();
+      if (!live) return;
+      if (data.type === "result") got(data.hands, performance.now());
+      else if (data.type === "detect-error") log("tracking error: " + esc(data.message));
+    };
     const loop = () => {
       if (!live) return;
       const now = performance.now();
-      if (v.currentTime !== lt && pacer.ready(now)) {
-        lt = v.currentTime;
-        const res = lmk.detectForVideo(v, now), found = res.landmarks || [];
-        pacer.done(now, performance.now());
-        if (pacer.n === 30) log(`tracking on ${delegate}: ${Math.round(pacer.avg)} ms per frame, ~${pacer.fps} fps`);
-        if (found.length) lastSeen = now;
-        onHands(found, now); window.jarvis.frames = (window.jarvis.frames || 0) + 1;
+      if (v.currentTime !== lt && v.readyState >= 2 && pacer.ready(now) && gate.take(now)) {
+        lt = v.currentTime; sentAt = now;
+        if (trk.worker) {
+          const w = Math.min(640, v.videoWidth || 640), h = Math.round(w * (v.videoHeight || 480) / (v.videoWidth || 640));
+          createImageBitmap(v, { resizeWidth: w, resizeHeight: h })
+            .then((b) => trk.worker.postMessage({ type: "frame", bitmap: b, ts: now }, [b]))
+            .catch(() => gate.release());
+        } else {
+          const res = trk.lmk.detectForVideo(v, now); gate.release(); got(res.landmarks || [], performance.now());
+        }
       }
       if (now - lastSeen > IDLE_OFF_MS) return visionOff("no hands for 5 min");
       raf = requestAnimationFrame(loop);

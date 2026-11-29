@@ -28,14 +28,16 @@ Opens http://127.0.0.1:8481. Pick a camera (top right), tap **Vision ON**.
   (Hand geometry counts as biometric under Illinois BIPA — this keeps none.)
 - **Private build.** No CDNs, strict CSP, server binds 127.0.0.1, rejects other websites (Origin check).
   Only the one-time install downloads libs (pinned + hash-checked) into `vendor/`.
-- **Weak hardware.** 640x480, tries GPU then falls back to CPU (Cortex has no usable GPU).
+- **Weak hardware.** 640x480, one hand. Tracking runs in a background worker (`hand_worker.js`), so the
+  HUD keeps drawing while the CPU works; slow frames are skipped, never queued. Uses a real GPU if the
+  worker has one, else CPU (Cortex has no usable GPU). `?worker=0` = old main-thread path, for comparing.
 
 ## Gestures
 | gesture | does |
 |---|---|
 | point (index only) | move hologram — it follows your fingertip in 3D |
 | pinch + drag | rotate hologram |
-| pinch with both hands | zoom |
+| pinch with both hands | zoom (open `hand.html?hands=2`; one hand is the default, about half the work) |
 | open palm (hold 1s) | reset / NO |
 | thumbs-up (hold 1s) | YES to a pending command |
 | fist | propose `health report` |
@@ -55,4 +57,5 @@ Auto-finds `..\swarm`, `..`, or `C:\swarm`. Override: `python jarvis.py --swarm 
 ## Tests
     python -m unittest discover -s tests
     node --test tests/gestures.test.mjs tests/cams.test.mjs tests/real_hands.test.mjs
-    node tests/smoke_hud.mjs      (headless browser: YES gate, camera-off, no outside calls; needs Playwright)
+    node tests/smoke_hud.mjs      (headless browser: YES gate, camera-off, no outside calls; needs Playwright;
+                                  JARVIS_CHROME=path picks a local Chrome)

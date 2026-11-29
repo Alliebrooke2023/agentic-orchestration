@@ -88,3 +88,22 @@ export class Pacer {
     return Math.round(1000 / Math.max(this.gap, this.avg));
   }
 }
+// One frame in flight to the tracking worker. A frame that never comes back (worker hung) is
+// dropped after stallMs so tracking can't freeze silently; `stalls` counts those for the log.
+export class FrameGate {
+  constructor(stallMs = 2000) {
+    Object.assign(this, { stallMs, busy: false, sentAt: 0, stalls: 0 });
+  }
+  take(now) {
+    if (this.busy && now - this.sentAt >= this.stallMs) { this.busy = false; this.stalls += 1; }
+    if (this.busy) return false;
+    this.busy = true; this.sentAt = now; return true;
+  }
+  release() {
+    this.busy = false;
+  }
+}
+// ?hands=2 turns on two-hand zoom; one hand is the default because it is about half the work on CPU.
+export function handCount(search) {
+  return /(?:^|[?&])hands=2(?:&|$)/.test(search || "") ? 2 : 1;
+}

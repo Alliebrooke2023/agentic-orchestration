@@ -23,6 +23,7 @@ NPM = [  # (tarball, sha512 integrity, {member in tgz: saved name})
     ("https://registry.npmjs.org/@mediapipe/tasks-vision/-/tasks-vision-0.10.14.tgz",
      "vOifgZhkndgybdvoRITzRkIueWWSiCKuEUXXK6Q4FaJsFvRJuwgg++vqFUMlL0Uox62U5aEXFhHxlhV7Ja5e3Q==",
      {"package/vision_bundle.mjs": "vision_bundle.mjs",
+      "package/vision_bundle.cjs": "vision_bundle.cjs",  # classic build for hand_worker.js
       "package/wasm/vision_wasm_internal.js": "wasm/vision_wasm_internal.js",
       "package/wasm/vision_wasm_internal.wasm": "wasm/vision_wasm_internal.wasm",
       "package/wasm/vision_wasm_nosimd_internal.js": "wasm/vision_wasm_nosimd_internal.js",
@@ -33,10 +34,10 @@ NPM = [  # (tarball, sha512 integrity, {member in tgz: saved name})
 ]
 MODEL = ("https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
          "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1")
-TYPES = {".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript",
+TYPES = {".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".cjs": "text/javascript",
          ".wasm": "application/wasm", ".task": "application/octet-stream", ".json": "application/json"}
 RESERVED = {"thumbs_up", "open"}
-STATIC = {"hand.html", "hand.js", "gestures.js", "cams.js"}
+STATIC = {"hand.html", "hand.js", "hand_worker.js", "gestures.js", "cams.js"}
 
 
 def _get(url):
@@ -45,7 +46,8 @@ def _get(url):
 
 
 def fetch(force=False):
-    if VENDOR.joinpath("hand_landmarker.task").exists() and not force:
+    need = ["hand_landmarker.task"] + [n for _, _, m in NPM for n in m.values()]
+    if all(VENDOR.joinpath(n).exists() for n in need) and not force:  # also fills in files added later
         return
     for url, integ, members in NPM:
         print("fetch", url)
