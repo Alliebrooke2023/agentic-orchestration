@@ -1,0 +1,30 @@
+{
+  "_note": "JARVIS dashboard settings. Empty host or url = panel says NOT SET. Put Tailscale IPs (100.x.y.z) for Aria Base and S25. Only these hosts are ever contacted, GET only. remote_run false = Run buttons work only on this PC, phones can still look.",
+  "listen": {"host": "127.0.0.1", "port": 8490},
+  "extra_hosts": [],
+  "remote_run": true,
+  "swarm": "",
+  "timeout_s": 1.5,
+  "poll_s": 5,
+  "jarvis_url": "http://127.0.0.1:5055",
+  "voice_url": "http://127.0.0.1:8460",
+  "hud_url": "http://127.0.0.1:8481",
+  "links": {
+    "JARVIS": "http://127.0.0.1:5055/",
+    "HUD on JARVIS": "http://127.0.0.1:5055/hud/",
+    "HUD standalone": "http://127.0.0.1:8481/"
+  },
+  "nodes": [
+    {"name": "Cortex", "role": "front end", "host": "127.0.0.1",
+     "ports": {"JARVIS": 5055, "Voice": 8460, "HUD": 8481, "Ollama": 11434}},
+    {"name": "Aria Base", "role": "brain", "host": "", "vram_gb": null,
+     "ports": {"Ollama": 11434, "Hivemind": 8420, "Aria": 8477, "NEXUS": 8600, "aria_voice": 8000}},
+    {"name": "S25", "role": "pocket", "host": "",
+     "ports": {"Ollama": 11434}}
+  ],
+  "printers": [
+    {"name": "Ender 3 Pro", "url": ""},
+    {"name": "Centauri Carbon", "url": ""},
+    {"name": "Ender 3 V3 KE", "url": ""}
+  ]
+}

@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- C:\swarm\dashboard\web\dash.html -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>JARVIS Dashboard</title>
+<link rel="stylesheet" href="dash.css"></head><body>
+<header><div><div class="brand">J.A.R.V.I.S // COMMAND DECK</div><div id="clock" class="dim">booting</div></div>
+<nav id="links"></nav></header>
+<div id="demo" class="banner" hidden>DEMO DATA: nothing here is your machines. Start without --demo for live data.</div>
+<main id="grid">
+<section id="p-voice" class="panel"><h2>Voice + pointing <span class="star">★9</span><span class="tag"></span></h2><div class="body"></div></section>
+<section id="p-nodes" class="panel"><h2>Nodes over Tailscale <span class="star">★8</span><span class="tag"></span></h2><div class="body"></div></section>
+<section id="p-ollama" class="panel"><h2>Ollama models + fit <span class="tag"></span></h2><div class="body"></div></section>
+<section id="p-swarm" class="panel"><h2>Swarm agents <span class="tag"></span></h2><div class="body"></div></section>
+<section id="p-print" class="panel"><h2>Print Forge <span class="star">★7</span><span class="tag"></span></h2><div class="body"></div></section>
+<section id="p-memory" class="panel"><h2>Memory constellation <span class="star">★7</span><span class="tag"></span></h2><canvas id="memc" width="600" height="260"></canvas><div class="body"></div></section>
+<section id="p-holocad" class="panel"><h2>Holo-CAD <span class="star">★6</span><span class="tag"></span></h2><canvas id="cadc" width="600" height="200"></canvas><div class="body"></div></section>
+<section id="p-cams" class="panel"><h2>Camera wall <span class="star">★5</span><span class="tag"></span></h2><canvas id="camc" width="600" height="200"></canvas><div class="body"></div></section>
+</main>
+<div id="ask"><div id="askq"></div><button id="yes">YES</button> <button id="no">NO</button></div>
+<pre id="out" hidden></pre>
+<script type="module" src="dash.js"></script></body></html>

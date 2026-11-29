@@ -1,0 +1,53 @@
+name: Cortex
+
+on:
+  push:
+    branches: [main]
+    paths: ["cortex/**", "jarvis/get-jarvis.ps1", ".github/workflows/cortex.yml"]
+  pull_request:
+    paths: ["cortex/**", "jarvis/get-jarvis.ps1", ".github/workflows/cortex.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install flask numpy scipy
+      - name: voice tests
+        working-directory: cortex/voice
+        run: python -m unittest discover -s tests -v
+      - name: dashboard tests
+        working-directory: cortex/dashboard
+        run: python -m unittest discover -s tests -v
+      - name: PowerShell scripts parse
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $bad = 0
+          foreach ($f in Get-ChildItem cortex, jarvis -Recurse -Filter *.ps1) {
+            $err = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$err) | Out-Null
+            if ($err) { $bad++; $err | ForEach-Object { Write-Host "$($f.Name): $($_.Message)" } } else { Write-Host "ok $($f.Name)" }
+          }
+          if ($bad) { exit 1 }
+      - name: PowerShell scripts parse (Windows PowerShell 5.1)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $bad = 0
+          foreach ($f in Get-ChildItem cortex, jarvis -Recurse -Filter *.ps1) {
+            $err = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$err) | Out-Null
+            if ($err) { $bad++; $err | ForEach-Object { Write-Host "$($f.Name): $($_.Message)" } } else { Write-Host "ok $($f.Name)" }
+          }
+          if ($bad) { exit 1 }

@@ -97,8 +97,17 @@ class App:
             return 504, {"error": "swarm timed out", "command": cmd}
 
 
+def body_len(headers, cap):
+    """Content-Length as 0..cap. Bad or negative values read nothing instead of hanging the thread."""
+    try:
+        return max(0, min(int(headers.get("Content-Length") or 0), cap))
+    except ValueError:
+        return 0
+
+
 def make_handler(app, port):
     allowed = {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}
+    hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -114,7 +123,15 @@ def make_handler(app, port):
             self.end_headers()
             self.wfile.write(body)
 
+        def ok_host(self):  # DNS-rebinding guard: a web page that renames itself to 127.0.0.1 is refused
+            if self.headers.get("Host") in hosts:
+                return True
+            self.send(403, {"error": "bad host"})
+            return False
+
         def do_GET(self):
+            if not self.ok_host():
+                return
             path = self.path.split("?")[0].lstrip("/") or "hand.html"
             if path == "config":
                 return self.send(200, {"commands": app.commands, "swarm": bool(app.swarm_dir)})
@@ -125,12 +142,14 @@ def make_handler(app, port):
             self.send(200, f.read_bytes(), TYPES[f.suffix])
 
         def do_POST(self):
+            if not self.ok_host():
+                return
             if self.path != "/cmd":
                 return self.send(404, {"error": "not found"})
             if self.headers.get("Origin") not in allowed:  # blocks other websites poking localhost
                 return self.send(403, {"error": "bad origin"})
             try:
-                n = min(int(self.headers.get("Content-Length", 0)), 4096)
+                n = body_len(self.headers, 4096)
                 gesture = json.loads(self.rfile.read(n) or b"{}").get("gesture", "")
             except (ValueError, AttributeError):
                 return self.send(400, {"error": "bad json"})
