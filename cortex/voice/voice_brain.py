@@ -6,6 +6,9 @@
 - risky words (kill, delete, shutdown...) -> asks YES before anything reaches JARVIS
 - everything else -> JARVIS /api/chat, reply is spoken
 - if JARVIS's own reply asks for YES, a spoken "yes" sends YES back to JARVIS
+- "switch to local" / "switch to cloud" / "switch to <backend>" -> JARVIS /api/backend. Local switches at once;
+  a cloud backend asks YES first, because your prompts would then leave this PC
+- "what model are you on" -> the backend JARVIS is using and the ones it has
 """
 import json
 import re
@@ -17,6 +20,13 @@ import urllib.request
 DEICTIC = re.compile(r"\b(that one|this one|those|these|that|this)\b", re.I)
 LOCAL = re.compile(r"^(?:please\s+)?(?:(run|do|start|check|fire|trigger)\s+)?(?:that|this)(?:\s+one)?(?:\s+(?:please|now))?$", re.I)
 WAKE_ECHO = re.compile(r"^\s*(?:(?:hey|hi|ok|okay|a)\s+)?jarvis\b[\s,.!?:-]*", re.I)
+SWITCH = re.compile(r"^(?:please\s+)?(?:switch|change|swap|go|move|flip)(?:\s+(?:over|back))?(?:\s+(?:to|into))?\s+(?:the\s+)?"
+                    r"([a-z0-9][a-z0-9 ._-]{0,40}?)(?:\s+(?:mode|backend|model|brain))?$", re.I)
+STATUS = re.compile(r"^(?:what|which)\s+(?:model|backend|brain|mode)\b.*|^(?:list|show)\s+(?:the\s+)?(?:models|backends)$", re.I)
+LOCAL_WORDS = ("local", "offline", "home", "private")
+CLOUD_WORDS = ("cloud", "online", "remote", "internet")
+LOCAL_BACKENDS = ("ollama", "local", "llama", "lmstudio", "mock")   # names that never leave this PC
+CLOUD_PREFER = ("openrouter", "claude", "anthropic", "openai", "gpt", "gemini", "google", "cloud")
 ASK_YES = re.compile(r"\b(?:say|reply|type|answer)\s+\"?YES\b|\(YES/no\)|\[YES\]", re.I)
 
 
@@ -69,6 +79,32 @@ def speakable(text, limit=350):
     return (cut[: end + 1] if end > 80 else cut.rsplit(" ", 1)[0]) + " The rest is on screen."
 
 
+def is_local(name):
+    n = name.lower()
+    return any(w in n for w in LOCAL_BACKENDS)
+
+
+def pick_backend(want, names):
+    """Spoken backend wish -> one of JARVIS's backend names, or None. Never guesses between two."""
+    w = want.lower().strip()
+    names = [str(n) for n in names]
+    if w in LOCAL_WORDS:
+        real = [n for n in names if is_local(n) and n.lower() != "mock"]
+        return real[0] if real else None
+    if w in CLOUD_WORDS:
+        cloud = [n for n in names if not is_local(n) and n.lower() != "harness"]
+        for p in CLOUD_PREFER:
+            hit = [n for n in cloud if p in n.lower()]
+            if hit:
+                return hit[0]
+        return cloud[0] if len(cloud) == 1 else None
+    exact = [n for n in names if n.lower() == w or n.lower().replace("_", " ").replace("-", " ") == w]
+    if exact:
+        return exact[0]
+    part = [n for n in names if w in n.lower() or n.lower() in w]
+    return part[0] if len(part) == 1 else None
+
+
 class Jarvis:
     """Talks to JARVIS on 5055 the same way the web page does (X-Jarvis: 1)."""
 
@@ -91,6 +127,12 @@ class Jarvis:
 
     def chat(self, message, context=None):
         return self._call("/api/chat", {"message": message, "context": context or {}})
+
+    def state(self):
+        return self._call("/api/state", None, timeout=5)
+
+    def set_backend(self, name):
+        return self._call("/api/backend", {"name": name}, timeout=15)
 
     def hud_cmd(self, gesture):
         return self._call("/hud/cmd", {"gesture": gesture}, timeout=200)
@@ -136,6 +178,13 @@ class Brain:
                 return {"cancelled": True}
             if live and has_word(text, self.cfg["yes_words"]):
                 return self.run(live["action"])
+            if STATUS.match(text):
+                return self._status()
+            m = SWITCH.match(text)
+            if m and not DEICTIC.search(text):
+                done = self._switch(m.group(1))
+                if done is not None:
+                    return done   # else not a backend name ("change to dark mode"): JARVIS gets it as a chat
             target = self._target() if DEICTIC.search(text) or LOCAL.match(text) else None
             if LOCAL.match(text):
                 if not target:
@@ -154,6 +203,38 @@ class Brain:
                 what = f'{risky} {target["label"]}' if target else text
                 return self._ask(f"{what[:1].upper()}{what[1:]}? Say yes, or thumbs up.", action)
             return self.run(action)
+
+    def _status(self):
+        st = self.jarvis.state()
+        if st.get("down") or st.get("error"):
+            self.say("I can't reach JARVIS on port 5055.")
+            return {"status": st}
+        cur, names = st.get("backend", "?"), st.get("backends") or []
+        where = "on this PC" if is_local(str(cur)) else "in the cloud"
+        self.say(f"I'm on {cur}, {where}. I also have: {', '.join(n for n in names if n != cur) or 'nothing else'}.")
+        return {"status": {"backend": cur, "backends": names}}
+
+    def _switch(self, want):
+        st = self.jarvis.state()
+        if st.get("down") or st.get("error"):
+            if want.lower().strip() not in LOCAL_WORDS + CLOUD_WORDS:
+                return None   # let the normal chat path say JARVIS is down
+            self.say("I can't reach JARVIS on port 5055.")
+            return {"switch": None, "result": st}
+        names, cur = st.get("backends") or [], st.get("backend")
+        name = pick_backend(want, names)
+        if not name:
+            if want.lower().strip() not in LOCAL_WORDS + CLOUD_WORDS:
+                return None
+            self.say(f"I don't have a {want} backend. I have: {', '.join(map(str, names)) or 'none'}.")
+            return {"switch": None, "want": want, "backends": names}
+        if name == cur:
+            self.say(f"Already on {name}.")
+            return {"switch": name, "already": True}
+        action = {"type": "backend", "name": name}
+        if not is_local(name):
+            return self._ask(f"Switch to {name}? Your prompts will go to the cloud. Say yes, or thumbs up.", action)
+        return self.run(action)
 
     def answer(self, raw):
         """Follow-up heard with no wake word: only yes or no counts. Anything else is ignored, never sent."""
@@ -185,6 +266,12 @@ class Brain:
 
     def run(self, action):
         self.log("run", action=action)
+        if action["type"] == "backend":
+            r = self.jarvis.set_backend(action["name"])
+            ok = r.get("backend") == action["name"]
+            self.reply = f"backend: {r.get('backend') or r.get('error')}"
+            self.say(f"Switched to {action['name']}." if ok else f"That didn't switch. {r.get('error') or ''}".strip())
+            return {"ran": action, "result": r}
         if action["type"] == "hud":
             r = self.jarvis.hud_cmd(action["gesture"])
             text = r.get("output") or r.get("error") or "done"

@@ -77,9 +77,12 @@ jobs:
           Push-Location $d
           $ErrorActionPreference = "Continue"   # stderr lines from python are not failures here
           $out = cmd /c "start_voice.cmd --check" 2>&1 | Out-String
+          $typed = cmd /c "echo exit| start_voice.cmd --type" 2>&1 | Out-String
           Pop-Location
           Write-Host $out
           if ($out -notmatch "python: 3\.1[0-3]") { throw "launcher did not use the voice env Python" }
+          Write-Host $typed
+          if ($typed -notmatch "Type to JARVIS") { throw "start_voice.cmd --type did not start" }
       - name: get-cortex download retries (Windows PowerShell 5.1)
         if: runner.os == 'Windows'
         shell: powershell

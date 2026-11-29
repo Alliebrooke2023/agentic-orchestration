@@ -72,6 +72,18 @@ class FakeJarvis:
         self.hud.append(g)
         return {"output": "FAKE " + g}
 
+    backends, backend, switched = ["mock", "ollama", "harness", "openrouter"], "ollama", []
+
+    def state(self):
+        return {"backend": self.backend, "backends": self.backends}
+
+    def set_backend(self, name):
+        if name not in self.backends:
+            return {"error": f"unknown backend '{name}'", "status": 400}
+        self.switched.append(name)
+        self.backend = name
+        return {"backend": name}
+
 
 class Clock:
     t = 1000.0
@@ -86,6 +98,105 @@ def brain(target=None, reply=None):
 
 
 PANEL = {"id": "pinky", "label": "stack status", "kind": "cmd", "age_s": 0.8}
+
+
+class SwitchTests(unittest.TestCase):
+    def setUp(self):
+        FakeJarvis.switched = []
+
+    def b(self, backends=None, cur="ollama"):
+        b, j, said, clk = brain()
+        j.switched, j.backend = [], cur
+        if backends is not None:
+            j.backends = backends
+        return b, j, said, clk
+
+    def test_switch_to_local_runs_at_once(self):
+        b, j, said, _ = self.b(cur="openrouter")
+        b.hear("hey Jarvis, switch to local")
+        self.assertEqual((j.switched, j.sent), (["ollama"], []))
+        self.assertEqual(said, ["Switched to ollama."])
+
+    def test_switch_to_cloud_asks_first(self):
+        b, j, said, _ = self.b()
+        b.hear("switch to cloud mode")
+        self.assertEqual(j.switched, [])
+        self.assertIn("go to the cloud", said[0])
+        b.answer("yes")
+        self.assertEqual(j.switched, ["openrouter"])
+
+    def test_cloud_no_cancels(self):
+        b, j, said, _ = self.b()
+        b.hear("go cloud")
+        b.answer("no")
+        self.assertEqual((j.switched, j.backend), ([], "ollama"))
+
+    def test_by_name_and_already(self):
+        b, j, said, _ = self.b()
+        b.hear("switch to ollama")
+        self.assertEqual(said, ["Already on ollama."])
+        b.hear("change to the mock backend")
+        self.assertEqual(j.switched, ["mock"])
+
+    def test_harness_counts_as_cloud(self):
+        b, j, said, _ = self.b()
+        b.hear("switch to harness")
+        self.assertIn("go to the cloud", said[0])
+
+    def test_no_cloud_backend_says_so(self):
+        b, j, said, _ = self.b(backends=["mock", "ollama"])
+        b.hear("switch to cloud")
+        self.assertIn("I don't have a cloud backend", said[0])
+        self.assertEqual((j.switched, j.sent), ([], []))
+
+    def test_not_a_backend_goes_to_chat(self):
+        b, j, said, _ = self.b()
+        b.hear("change to dark mode")
+        self.assertEqual(j.switched, [])
+        self.assertEqual(j.sent[0][0], "change to dark mode")
+
+    def test_status(self):
+        b, j, said, _ = self.b()
+        b.hear("what model are you on")
+        self.assertIn("I'm on ollama, on this PC", said[0])
+        self.assertIn("openrouter", said[0])
+
+    def test_two_cloud_backends_prefer_openrouter(self):
+        from voice_brain import pick_backend
+        self.assertEqual(pick_backend("cloud", ["ollama", "openai", "openrouter"]), "openrouter")
+        self.assertEqual(pick_backend("cloud", ["ollama", "claude-opus", "openai"]), "claude-opus")
+        self.assertIsNone(pick_backend("local", ["openrouter", "mock"]))
+
+    def test_typed_prompts_use_the_same_rules(self):
+        lines, out = iter(["switch to cloud", "yes", "delete the logs", "no", "exit"]), []
+        j = FakeJarvis()
+        j.switched, j.backend = [], "ollama"
+        real = vs.Jarvis
+        vs.Jarvis = lambda *a, **k: j
+        try:
+            vs.type_loop(CFG, read=lambda _p: next(lines), write=out.append)
+        finally:
+            vs.Jarvis = real
+        self.assertEqual(j.switched, ["openrouter"])
+        self.assertEqual(j.sent, [])            # the risky one was asked, then cancelled
+        self.assertTrue(any("Cancelled" in o for o in out))
+
+
+class NoSpeechLibsTests(unittest.TestCase):
+    def test_type_mode_runs_without_numpy(self):
+        code = ("import sys; sys.modules['numpy'] = None; sys.path.insert(0, sys.argv[1]); import voice_server as vs; "
+                "print('ve', vs.ve); vs.type_loop(vs.load_config(), read=lambda p: 'exit', write=print)")
+        r = subprocess.run([sys.executable, "-c", code, str(SRC)], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("ve None", r.stdout)
+        self.assertIn("Type to JARVIS", r.stdout)
+
+    def test_other_modes_say_how_to_fix(self):
+        code = ("import sys; sys.modules['numpy'] = None; sys.path.insert(0, sys.argv[1]); import voice_server as vs; "
+                "vs.main(['--check'])")
+        r = subprocess.run([sys.executable, "-c", code, str(SRC)], capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("start_voice.cmd --type", r.stderr)
 
 
 class BrainTests(unittest.TestCase):

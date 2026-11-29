@@ -47,6 +47,13 @@ Then `.\start_voice.cmd --devices`, pick your mic's number, and `.\start_voice.c
 - After JARVIS asks "yes or no?", just say "yes" or "no". No "hey Jarvis" needed for that one answer. Anything else said then is ignored, never sent.
 - If JARVIS itself asks for YES, a spoken "yes" sends YES back
 
+## Switch brains, or type instead of talking
+- "hey Jarvis, switch to local": goes to your local backend (Ollama) at once.
+- "hey Jarvis, switch to cloud": asks YES first, because your prompts would then leave this PC. Picks OpenRouter, then Claude, OpenAI or Gemini, whichever your JARVIS has.
+- "hey Jarvis, switch to <name>": any backend your JARVIS lists, by name.
+- "hey Jarvis, what model are you on": says the backend in use and the others it has.
+- Type instead of talk: `.\start_voice.cmd --type`. Same rules, replies printed. Works even before the speech libraries finish installing.
+
 ## Commands
 ```powershell
 .\start_voice.cmd --check       # which engines are ready, is 5055 up
@@ -54,6 +61,7 @@ Then `.\start_voice.cmd --devices`, pick your mic's number, and `.\start_voice.c
 .\start_voice.cmd --wake-test   # 15 s of wake scores, tune "threshold"
 .\start_voice.cmd --say "JARVIS online"
 .\start_voice.cmd --no-mic      # http only
+.\start_voice.cmd --type        # type prompts to JARVIS in this window
 .\.voice-venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py" -v
 node --test tests\point.test.mjs tests\gestures.test.mjs tests\cams.test.mjs tests\real_hands.test.mjs
 ```

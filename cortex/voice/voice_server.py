@@ -7,6 +7,8 @@ python voice_server.py --devices    list microphones (put the number in voice.js
 python voice_server.py --say "hi"   test the voice
 python voice_server.py --wake-test  listen 15 s and print wake scores
 python voice_server.py --no-mic     no mic, http only (POST /text to type a command)
+python voice_server.py --type       type to JARVIS in this window: same rules as voice (YES before risky words,
+                                    "switch to local/cloud"). Needs no speech libraries, so it works before they install.
 """
 import copy
 import json
@@ -17,7 +19,10 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import voice_engines as ve
+try:
+    import voice_engines as ve
+except ImportError as _e:   # speech libraries not installed yet: --type and --check still work
+    ve, VE_ERROR = None, _e
 from voice_brain import Brain, Jarvis
 
 HERE = Path(__file__).resolve().parent
@@ -255,8 +260,30 @@ def check(cfg):
         print(f"{name}:", url or "off (no url in voice.json)")
 
 
+def type_loop(cfg, read=input, write=print):
+    """Typed prompts to JARVIS through the same Brain as voice. Replies are printed. Ctrl+C or 'exit' quits."""
+    brain = Brain(cfg, Jarvis(cfg["jarvis_url"]), lambda t: write(f"JARVIS: {t}"))
+    write(f"Type to JARVIS ({cfg['jarvis_url']}). 'switch to local', 'switch to cloud', 'what model'. 'exit' quits.")
+    while True:
+        try:
+            line = read("you> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            break
+        if line.lower() in ("exit", "quit"):
+            break
+        if line:
+            brain.hear(line[:500])
+
+
 def main(argv=None):
     argv, cfg = sys.argv[1:] if argv is None else argv, load_config()
+    if "--type" in argv:
+        return type_loop(cfg)
+    if ve is None:
+        if "--check" in argv:
+            print("python:", sys.version.split()[0])
+        sys.exit(f"speech libraries aren't installed yet ({VE_ERROR}). Run install_voice.ps1 again, "
+                 "or use: start_voice.cmd --type")
     if "--check" in argv:
         return check(cfg)
     if "--devices" in argv:
