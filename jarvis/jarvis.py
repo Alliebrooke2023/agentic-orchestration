@@ -12,6 +12,7 @@ import sys
 import tarfile
 import threading
 import time
+import urllib.error
 import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -40,9 +41,47 @@ RESERVED = {"thumbs_up", "open"}
 STATIC = {"hand.html", "hand.js", "hand_worker.js", "gestures.js", "cams.js"}
 
 
-def _get(url):
-    with urllib.request.urlopen(url, timeout=120) as r:  # nosec B310 - fixed https URLs above
-        return r.read()
+def _get(url, tries=8, wait=time.sleep):
+    """Download with resume. A half file waits in vendor/.dl, so a drop or a rerun picks up where it stopped."""
+    part = VENDOR / ".dl" / (url.rsplit("/", 1)[-1] + ".part")
+    part.parent.mkdir(parents=True, exist_ok=True)
+    for n in range(1, tries + 1):
+        have = part.stat().st_size if part.exists() else 0
+        req = urllib.request.Request(url, headers={"Range": f"bytes={have}-"} if have else {})
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:  # nosec B310 - fixed https URLs above
+                if r.status == 206:
+                    total = int(r.headers.get("Content-Range", "/0").rsplit("/", 1)[-1] or 0)
+                    mode = "ab"
+                else:  # server sent the whole file
+                    total, have, mode = int(r.headers.get("Content-Length") or 0), 0, "wb"
+                with open(part, mode) as f:
+                    while True:
+                        chunk = r.read(65536)
+                        if not chunk:
+                            break
+                        f.write(chunk)
+            if total and part.stat().st_size < total:
+                raise OSError(f"connection closed at {part.stat().st_size} of {total} bytes")
+        except urllib.error.HTTPError as e:
+            if e.code == 416 and have:  # nothing left to send: the half file is already whole
+                pass
+            elif n == tries:
+                raise
+            else:
+                print(f"  try {n}/{tries} got HTTP {e.code}, retrying...", flush=True)
+                wait(min(60, 5 * n))
+                continue
+        except (OSError, ValueError) as e:
+            if n == tries:
+                raise SystemExit(f"download stopped: {e}. Run it again and it resumes where it stopped.") from e
+            print(f"  try {n}/{tries} dropped ({e}). Keeping {part.stat().st_size if part.exists() else 0} bytes, "
+                  f"resuming...", flush=True)
+            wait(min(60, 5 * n))
+            continue
+        data = part.read_bytes()
+        part.unlink()  # our own temp file; the checked copy is what gets saved
+        return data
 
 
 def fetch(force=False):
@@ -50,6 +89,8 @@ def fetch(force=False):
     if all(VENDOR.joinpath(n).exists() for n in need) and not force:  # also fills in files added later
         return
     for url, integ, members in NPM:
+        if not force and all(VENDOR.joinpath(n).exists() for n in members.values()):
+            continue  # got this one on an earlier run
         print("fetch", url)
         data = _get(url)
         if base64.b64encode(hashlib.sha512(data).digest()).decode() != integ:
@@ -59,6 +100,8 @@ def fetch(force=False):
                 out = VENDOR / name
                 out.parent.mkdir(parents=True, exist_ok=True)
                 out.write_bytes(tf.extractfile(m).read())
+    if not force and VENDOR.joinpath("hand_landmarker.task").exists():
+        return
     print("fetch", MODEL[0])
     data = _get(MODEL[0])
     if hashlib.sha256(data).hexdigest() != MODEL[1]:
