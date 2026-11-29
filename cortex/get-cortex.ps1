@@ -33,7 +33,7 @@
   $hud = $false
   if (Test-Path $new) {
     Write-Host "1/3 Hand HUD: $new already exists, not touching it." -ForegroundColor Yellow; $hud = $true
-  } elseif (Ask "1/3 Hand HUD: put the new tracker in $new?") {
+  } elseif (Ask "1/3 Hand HUD: put the new tracker in ${new}?") {
     Copy-Item "$root\jarvis" $new -Recurse
     if (Test-Path "$old\vendor") { Write-Host "  copying hand-tracking libs from $old"; Copy-Item "$old\vendor" "$new\vendor" -Recurse }
     if (Test-Path "$old\jarvis.json") { Write-Host "  keeping your gesture map"; Copy-Item "$old\jarvis.json" "$new\jarvis.json" -Force }

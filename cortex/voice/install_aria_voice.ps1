@@ -55,7 +55,7 @@ try {
     if (-not $ip) { $ip = Read-Host "Aria's Tailscale IP (run: tailscale ip -4)" }
     $cmd = Join-Path $Dest "start_aria_voice.cmd"
     $body = "@echo off`r`nrem $cmd`r`ncd /d `"%~dp0`"`r`n`"%~dp0.voice-venv\Scripts\python.exe`" aria_voice.py --host $ip --cpu %*`r`n"
-    if (-not (Test-Path $cmd) -or (Ask "start_aria_voice.cmd exists. Rewrite it for $ip?")) {
+    if (-not (Test-Path $cmd) -or (Ask "start_aria_voice.cmd exists. Rewrite it for ${ip}?")) {
         Set-Content -Path $cmd -Value $body -Encoding ASCII -NoNewline
         Write-Host "  wrote start_aria_voice.cmd (binds $ip only)"
     }

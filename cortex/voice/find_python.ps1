@@ -58,7 +58,7 @@ function Get-VoicePython($dir) {
         if (-not $base) { Write-Host "No usable Python, so voice can't install yet. Nothing was changed." -ForegroundColor Red; return $null }
     }
     Write-Host "found Python $($base.Ver): $($base.Path)"
-    if (-not (Ask "Make a separate Python env for voice at $venv? (JARVIS's own Python stays as it is)")) {
+    if (-not (Ask "Make a separate Python env for voice at ${venv}? (JARVIS's own Python stays as it is)")) {
         Write-Host "Stopped. Nothing was changed."; return $null
     }
     & $base.Path -m venv $venv | Out-Host

@@ -29,6 +29,9 @@ jobs:
       - name: dashboard tests
         working-directory: cortex/dashboard
         run: python -m unittest discover -s tests -v
+      - name: no "$name?" in PowerShell strings (PowerShell reads the ? as part of the name and prints nothing)
+        if: runner.os == 'Linux'
+        run: "! grep -rnE '\\$[A-Za-z_][A-Za-z0-9_]*\\?' --include=*.ps1 cortex jarvis"
       - name: PowerShell scripts parse
         if: runner.os == 'Windows'
         shell: pwsh
@@ -66,6 +69,8 @@ jobs:
           if ($again -ne $py) { throw "second run did not reuse $py" }
           $info = Get-PyInfo $py @()
           if (-not (Test-VoiceVer $info)) { throw "voice env has Python $($info.Ver)" }
+          if ((Get-Content "$d\find_python.ps1" -Raw) -notmatch '\$\{venv\}\?') { throw "Ask text would lose the folder name" }
+          & $py -m pip install --quiet numpy | Out-Host   # voice_server needs numpy to even start --check
           Push-Location $d
           $ErrorActionPreference = "Continue"   # stderr lines from python are not failures here
           $out = cmd /c "start_voice.cmd --check" 2>&1 | Out-String

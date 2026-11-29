@@ -11,7 +11,7 @@ function Ask($q) { (Read-Host "$q (y/n)").Trim().ToLower() -eq "y" }
 Write-Host "JARVIS dashboard installer"
 Write-Host "From: $Src"
 Write-Host "To:   $Dest"
-if (-not (Ask "Install to $Dest?")) { Write-Host "Stopped. Nothing copied."; exit 0 }
+if (-not (Ask "Install to ${Dest}?")) { Write-Host "Stopped. Nothing copied."; exit 0 }
 
 $files = Get-ChildItem -Path $Src -Recurse -File | Where-Object {
   $_.FullName -notmatch '\\(evidence|__pycache__)\\' -and $_.Name -notlike '*.bak' -and $_.Name -ne "install.ps1" -and $_.Extension -ne ".pyc"
