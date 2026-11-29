@@ -44,18 +44,30 @@ function Install-Python312 {
 }
 
 function Invoke-VoicePip($py, [string[]]$pkgs) {
-    # pip install into the voice env, built for slow or flaky internet: 2-minute read timeout,
-    # 10 retries per file, wheels only where pip can, and the whole install tried up to 3 times.
-    # Files already downloaded stay in pip's cache, so each try picks up where the last stopped.
+    # pip install into the voice env, built for slow or dropping internet (tested down to ~30 kB/s):
+    # - first brings pip itself up to date, because pip 25.1+ can RESUME a half-downloaded file
+    #   instead of starting a 37 MB wheel over after every stall;
+    # - 2-minute read timeout, 10 retries per connection, 30 resumes per file, wheels first;
+    # - the whole install tried up to 5 times. Finished files stay in pip's cache between tries and runs.
     # Returns $true when pip finished. Output goes to the screen, not the return value.
     $ErrorActionPreference = "Continue"   # pip's warnings on stderr are not failures; the exit code decides
     $env:PIP_DISABLE_PIP_VERSION_CHECK = "1"
-    for ($try = 1; $try -le 3; $try++) {
-        if ($try -gt 1) { Write-Host "  pip try $try of 3 (the connection dropped; files already downloaded are kept)..." -ForegroundColor Yellow }
-        & $py -m pip install --timeout 120 --retries 10 --prefer-binary @pkgs | Out-Host
+    $net = @("--timeout", "120", "--retries", "10")
+    if (-not ((& $py -m pip install --help) -match "--resume-retries")) {
+        Write-Host "  updating pip first, so slow downloads can resume instead of restarting..."
+        for ($try = 1; $try -le 3; $try++) {
+            & $py -m pip install --quiet @net --upgrade pip | Out-Host
+            if ($LASTEXITCODE -eq 0) { break }
+        }
+    }
+    if ((& $py -m pip install --help) -match "--resume-retries") { $net += @("--resume-retries", "30") }
+    else { Write-Host "  pip couldn't update; going on without resume (big files restart if the connection stalls)." -ForegroundColor Yellow }
+    for ($try = 1; $try -le 5; $try++) {
+        if ($try -gt 1) { Write-Host "  pip try $try of 5 (the connection dropped; finished files are kept)..." -ForegroundColor Yellow }
+        & $py -m pip install @net --prefer-binary @pkgs | Out-Host
         if ($LASTEXITCODE -eq 0) { return $true }
     }
-    Write-Host "  pip still couldn't finish. Check the internet on this PC, then run this again: it reuses what already downloaded." -ForegroundColor Red
+    Write-Host "  pip still couldn't finish. The internet on this PC is very slow or dropping. Run this again: it reuses everything already downloaded." -ForegroundColor Red
     return $false
 }
 
