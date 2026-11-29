@@ -182,6 +182,46 @@ class SwitchTests(unittest.TestCase):
         self.assertTrue(any("Cancelled" in o for o in out))
 
 
+class WhisperFetchTests(unittest.TestCase):
+    def test_drops_resume_until_done(self):
+        calls, waits = [], []
+
+        def dl(size):
+            calls.append(size)
+            if len(calls) < 3:
+                raise TimeoutError("The read operation timed out")
+            return "/cache/" + size
+        self.assertEqual(ve.fetch_whisper("base.en", download=dl, wait=waits.append), 0)
+        self.assertEqual(calls, ["base.en"] * 3)
+        self.assertEqual(waits, [5, 10])
+
+    def test_gives_up_cleanly(self):
+        def dl(size):
+            raise OSError("no network")
+        self.assertEqual(ve.fetch_whisper("base.en", tries=3, download=dl, wait=lambda s: None), 1)
+
+    def test_ctrl_c_while_waiting_keeps_files(self):
+        def dl(size):
+            raise TimeoutError("slow")
+
+        def wait(s):
+            raise KeyboardInterrupt
+        self.assertEqual(ve.fetch_whisper("base.en", download=dl, wait=wait), 1)
+
+    def test_patient_timeouts_keep_user_choice(self):
+        old = {k: os.environ.pop(k, None) for k in ("HF_HUB_DOWNLOAD_TIMEOUT", "HF_HUB_ETAG_TIMEOUT")}
+        try:
+            os.environ["HF_HUB_ETAG_TIMEOUT"] = "5"
+            ve.patient_hf()
+            self.assertEqual(os.environ["HF_HUB_DOWNLOAD_TIMEOUT"], "120")
+            self.assertEqual(os.environ["HF_HUB_ETAG_TIMEOUT"], "5")
+        finally:
+            for k, v in old.items():
+                os.environ.pop(k, None)
+                if v is not None:
+                    os.environ[k] = v
+
+
 class NoSpeechLibsTests(unittest.TestCase):
     def test_type_mode_runs_without_numpy(self):
         code = ("import sys; sys.modules['numpy'] = None; sys.path.insert(0, sys.argv[1]); import voice_server as vs; "

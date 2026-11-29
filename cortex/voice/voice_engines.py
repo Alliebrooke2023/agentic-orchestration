@@ -216,6 +216,40 @@ def _post(url, body, ctype, timeout):
 
 
 # ---------------------------------------------------------------- speech to text
+def patient_hf():
+    """Hugging Face gives up after 10 s of no data. On slow Wi-Fi that kills the whisper download."""
+    os.environ.setdefault("HF_HUB_DOWNLOAD_TIMEOUT", "120")
+    os.environ.setdefault("HF_HUB_ETAG_TIMEOUT", "60")
+    os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+
+
+def fetch_whisper(size="base.en", tries=12, wait=time.sleep, download=None):
+    """Download a whisper model, resuming after every drop. Finished files stay in the
+    Hugging Face cache and half files are resumed, so a retry or a rerun never starts over."""
+    patient_hf()
+    if download is None:
+        from faster_whisper.utils import download_model as download
+    try:
+        for n in range(1, tries + 1):
+            try:
+                path = download(size)
+                print(f"whisper {size} ready: {path}", flush=True)
+                return 0
+            except Exception as e:  # network drops show up as many different error types
+                if n == tries:
+                    print(f"whisper {size} still not finished after {tries} tries: {e}\n"
+                          "Nothing is lost. Run the installer again later and it picks up where it stopped.",
+                          flush=True)
+                    return 1
+                pause = min(60, 5 * n)
+                print(f"  try {n}/{tries} dropped ({type(e).__name__}). Keeping what downloaded, "
+                      f"resuming in {pause}s...", flush=True)
+                wait(pause)
+    except KeyboardInterrupt:
+        print("\nStopped. What downloaded is kept; run this again to resume.", flush=True)
+        return 1
+
+
 class LocalSTT:
     name = "local"
 
@@ -224,6 +258,7 @@ class LocalSTT:
 
     def load(self):
         if self.m is None:
+            patient_hf()  # before the import: huggingface_hub reads these once, when it loads
             try:
                 from faster_whisper import WhisperModel
             except ImportError as e:

@@ -68,7 +68,8 @@ try {
         }
     } else { Write-Host "Skipped. JARVIS will use the built-in Windows voice until Kokoro is set up." -ForegroundColor Yellow }
     if (Ask "Download the speech-to-text model now (whisper base.en, ~145 MB, once)?") {
-        & $py -c "from faster_whisper import WhisperModel; WhisperModel('base.en', device='cpu', compute_type='int8'); print('whisper base.en ready')"
+        & $py -c "import sys, voice_engines as v; sys.exit(v.fetch_whisper('base.en'))"
+        if ($LASTEXITCODE -ne 0) { Write-Host "  Speech-to-text model not finished. Typing still works: .\start_voice.cmd --type" -ForegroundColor Yellow }
     }
     & $py add_hud.py --check
     $hud = & $py -c "import add_hud,pathlib; print(add_hud.patched(pathlib.Path('app.py').read_text(encoding='utf-8')))"

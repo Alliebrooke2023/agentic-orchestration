@@ -47,7 +47,8 @@ try {
         }
     }
     if (Ask "Download whisper small.en (~480 MB, once)?") {
-        & $py -c "from faster_whisper import WhisperModel; WhisperModel('small.en', device='cpu', compute_type='int8'); print('small.en ready')"
+        & $py -c "import sys, voice_engines as v; sys.exit(v.fetch_whisper('small.en'))"
+        if ($LASTEXITCODE -ne 0) { Write-Host "  Speech-to-text model not finished. Typing still works: .\start_voice.cmd --type" -ForegroundColor Yellow }
     }
     $ip = ""
     if (Get-Command tailscale -ErrorAction SilentlyContinue) { $ip = (& tailscale ip -4 | Select-Object -First 1).Trim() }
