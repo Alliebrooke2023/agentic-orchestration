@@ -16,20 +16,13 @@ if (-not (Test-Path (Join-Path $Jarvis "app.py"))) {
 }
 Write-Host "JARVIS folder: $Jarvis" -ForegroundColor Cyan
 
-$py = "python"
-foreach ($v in @(".venv\Scripts\python.exe", "venv\Scripts\python.exe")) {
-    $p = Join-Path $Jarvis $v
-    if (Test-Path $p) { $py = $p; break }
-}
-$ver = & $py -c "import sys; print('%d.%d' % sys.version_info[:2])"
-Write-Host "python: $py ($ver)"
-if ([version]$ver -lt [version]"3.10" -or [version]$ver -ge [version]"3.14") {
-    Write-Host "Voice needs Python 3.10 to 3.13. Yours is $ver. Stopping." -ForegroundColor Red; exit 1
-}
+. (Join-Path $src "find_python.ps1")
+$py = Get-VoicePython $Jarvis   # its own env (.voice-venv): finds Python 3.10-3.13, or offers to install 3.12
+if (-not $py) { exit 1 }
 
 $files = @(
     "voice_server.py", "voice_engines.py", "voice_brain.py", "voice_bridge.py", "add_voice.py", "voice.json", "aria_voice.py",
-    "requirements-voice.txt", "start_voice.cmd", "start_voice_hidden.vbs", "README_VOICE.md", "voice\point.js",
+    "requirements-voice.txt", "find_python.ps1", "start_voice.cmd", "start_voice_hidden.vbs", "README_VOICE.md", "voice\point.js",
     "hud_bridge.py", "add_hud.py", "hud\hand.html", "hud\hand.js", "hud\gestures.js", "hud\cams.js", "hud\hud.json", "hud\package.json",
     "tests\test_voice.py", "tests\test_hud_bridge.py", "tests\fixture_app.py", "tests\point.test.mjs",
     "tests\gestures.test.mjs", "tests\cams.test.mjs", "tests\real_hands.test.mjs", "tests\real_hands.json",
@@ -52,8 +45,9 @@ New-Item -ItemType Directory -Force -Path (Join-Path $Jarvis "models") | Out-Nul
 
 Push-Location $Jarvis
 try {
-    if (Ask "pip install voice libs into $py (openwakeword 0.4.0, faster-whisper, sounddevice, scipy)?") {
-        & $py -m pip install -r requirements-voice.txt
+    if (Ask "pip install voice libs into the voice env (openwakeword 0.4.0, faster-whisper, sounddevice, scipy, + flask for the self-tests)?") {
+        & $py -m pip install -r requirements-voice.txt flask
+        if ($LASTEXITCODE -ne 0) { throw "pip install failed. Nothing else was changed; run this again after fixing the error above." }
     }
     if (Ask "Install Kokoro voice (pip kokoro-onnx) and download its model files (~115 MB) to models\?") {
         & $py -m pip install kokoro-onnx

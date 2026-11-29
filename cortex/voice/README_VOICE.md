@@ -23,6 +23,8 @@ powershell -ExecutionPolicy Bypass -File .\jarvis_voice\install_voice.ps1
 ```
 It asks before each overwrite, pip install, download and app.py change. Deletes nothing.
 
+Python: voice gets its own env, `.voice-venv` in your JARVIS folder, so JARVIS's own Python is untouched. The installer finds a Python 3.10 to 3.13 (py launcher, PATH, or the usual install folders, skipping the Microsoft Store stub). If there is none, it offers to install Python 3.12 for your user with winget. 3.14 is skipped: the speech libraries are not tested on it.
+
 ## Run
 1. Start JARVIS the usual way.
 2. Second window:
@@ -52,7 +54,7 @@ Then `.\start_voice.cmd --devices`, pick your mic's number, and `.\start_voice.c
 .\start_voice.cmd --wake-test   # 15 s of wake scores, tune "threshold"
 .\start_voice.cmd --say "JARVIS online"
 .\start_voice.cmd --no-mic      # http only
-python -m unittest discover -s tests -p "test_*.py" -v
+.\.voice-venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py" -v
 node --test tests\point.test.mjs tests\gestures.test.mjs tests\cams.test.mjs tests\real_hands.test.mjs
 ```
 

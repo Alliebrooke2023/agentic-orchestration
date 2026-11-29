@@ -9,13 +9,11 @@ $ProgressPreference = "SilentlyContinue"   # Invoke-WebRequest is 10x slower wit
 $src = $PSScriptRoot
 function Ask($q) { (Read-Host "$q (y/n)").Trim().ToLower() -eq "y" }
 
-$py = "python"
-$ver = & $py -c "import sys; print('%d.%d' % sys.version_info[:2])"
-if ([version]$ver -lt [version]"3.10" -or [version]$ver -ge [version]"3.14") {
-    Write-Host "Needs Python 3.10 to 3.13. Yours is $ver. Stopping." -ForegroundColor Red; exit 1
-}
-Write-Host "Aria voice folder: $Dest  (python $ver)" -ForegroundColor Cyan
+Write-Host "Aria voice folder: $Dest" -ForegroundColor Cyan
 New-Item -ItemType Directory -Force -Path (Join-Path $Dest "models") | Out-Null
+. (Join-Path $src "find_python.ps1")
+$py = Get-VoicePython $Dest   # its own env (.voice-venv): finds Python 3.10-3.13, or offers to install 3.12
+if (-not $py) { exit 1 }
 
 foreach ($f in @("aria_voice.py", "voice_engines.py")) {
     $to = Join-Path $Dest $f
@@ -29,6 +27,7 @@ Push-Location $Dest
 try {
     if (Ask "pip install faster-whisper, kokoro-onnx, numpy, scipy?") {
         & $py -m pip install "faster-whisper>=1.1,<2" kokoro-onnx numpy scipy
+        if ($LASTEXITCODE -ne 0) { throw "pip install failed. Run this again after fixing the error above." }
     }
     if (Ask "Download Kokoro voice files (~115 MB) to models\?") {
         $rel = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
@@ -55,7 +54,7 @@ try {
     if (Get-Command tailscale -ErrorAction SilentlyContinue) { $ip = (& tailscale ip -4 | Select-Object -First 1).Trim() }
     if (-not $ip) { $ip = Read-Host "Aria's Tailscale IP (run: tailscale ip -4)" }
     $cmd = Join-Path $Dest "start_aria_voice.cmd"
-    $body = "@echo off`r`nrem $cmd`r`ncd /d `"%~dp0`"`r`npython aria_voice.py --host $ip --cpu %*`r`n"
+    $body = "@echo off`r`nrem $cmd`r`ncd /d `"%~dp0`"`r`n`"%~dp0.voice-venv\Scripts\python.exe`" aria_voice.py --host $ip --cpu %*`r`n"
     if (-not (Test-Path $cmd) -or (Ask "start_aria_voice.cmd exists. Rewrite it for $ip?")) {
         Set-Content -Path $cmd -Value $body -Encoding ASCII -NoNewline
         Write-Host "  wrote start_aria_voice.cmd (binds $ip only)"

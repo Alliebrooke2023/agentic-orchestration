@@ -51,3 +51,24 @@ jobs:
             if ($err) { $bad++; $err | ForEach-Object { Write-Host "$($f.Name): $($_.Message)" } } else { Write-Host "ok $($f.Name)" }
           }
           if ($bad) { exit 1 }
+      - name: voice Python finder and launcher (Windows PowerShell 5.1)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          function Ask($q) { Write-Host "ASK: $q -> y"; $true }
+          . .\cortex\voice\find_python.ps1
+          $d = Join-Path $env:RUNNER_TEMP "voicetest"
+          Copy-Item cortex\voice $d -Recurse
+          $py = Get-VoicePython $d
+          if (-not $py -or -not (Test-Path $py)) { throw "no voice env made" }
+          $again = Get-VoicePython $d          # second run reuses it, asks nothing
+          if ($again -ne $py) { throw "second run did not reuse $py" }
+          $info = Get-PyInfo $py @()
+          if (-not (Test-VoiceVer $info)) { throw "voice env has Python $($info.Ver)" }
+          Push-Location $d
+          $ErrorActionPreference = "Continue"   # stderr lines from python are not failures here
+          $out = cmd /c "start_voice.cmd --check" 2>&1 | Out-String
+          Pop-Location
+          Write-Host $out
+          if ($out -notmatch "python: 3\.1[0-3]") { throw "launcher did not use the voice env Python" }

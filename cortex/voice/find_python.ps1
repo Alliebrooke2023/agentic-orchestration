@@ -1,0 +1,69 @@
+# cortex/voice/find_python.ps1 -- finds or sets up the Python that voice runs on. Dot-source it, then call Get-VoicePython.
+# Voice needs Python 3.10 to 3.13 (the speech libraries are not tested on 3.14).
+# It gets its own env (.voice-venv) so JARVIS's own Python and packages stay untouched.
+# Skips the Microsoft Store "python" stub, which only opens the Store.
+# Native commands inside functions go to Out-Host, so only the path comes back from Get-VoicePython.
+
+function Get-PyInfo($exe, $pre) {
+    # Returns @{ Ver; Path } for a Python that really runs, else $null.
+    $ErrorActionPreference = "Continue"
+    try {
+        $out = & $exe @pre -c "import sys; print('%d.%d|%s' % (sys.version_info[0], sys.version_info[1], sys.executable))" 2>$null
+        if ($LASTEXITCODE -eq 0 -and "$out" -match '^(\d+\.\d+)\|(.+)$') { return @{ Ver = [version]$Matches[1]; Path = $Matches[2].Trim() } }
+    } catch { }
+    return $null
+}
+
+function Test-VoiceVer($info) { $info -and $info.Ver -ge [version]"3.10" -and $info.Ver -lt [version]"3.14" }
+
+function Find-BasePython {
+    $c = @()
+    foreach ($m in "3.12", "3.13", "3.11", "3.10") { $c += @{ Exe = "py"; Pre = @("-$m") } }   # Windows py launcher
+    $c += @{ Exe = "python"; Pre = @() }
+    $c += @{ Exe = "python3"; Pre = @() }
+    foreach ($m in "312", "313", "311", "310") {
+        $c += @{ Exe = "$env:LOCALAPPDATA\Programs\Python\Python$m\python.exe"; Pre = @() }   # python.org / winget, per user
+        $c += @{ Exe = "$env:ProgramFiles\Python$m\python.exe"; Pre = @() }                    # python.org, all users
+    }
+    foreach ($x in $c) {
+        if (-not (Get-Command $x.Exe -ErrorAction SilentlyContinue)) { continue }
+        $info = Get-PyInfo $x.Exe $x.Pre
+        if (Test-VoiceVer $info) { return $info }
+        if ($info) { Write-Host "  skipping Python $($info.Ver) at $($info.Path) (voice needs 3.10 to 3.13)" }
+    }
+    return $null
+}
+
+function Install-Python312 {
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+        Write-Host "winget isn't on this PC. Get Python 3.12 from https://www.python.org/downloads/ (tick 'Add python.exe to PATH'), then run this again." -ForegroundColor Yellow
+        return $null
+    }
+    & winget install -e --id Python.Python.3.12 --scope user | Out-Host   # winget shows its own terms; answer them yourself
+    return Find-BasePython
+}
+
+function Get-VoicePython($dir) {
+    # Returns the path to .voice-venv\Scripts\python.exe in $dir, making it if needed (asks first). $null = stop.
+    $venv = Join-Path $dir ".voice-venv"
+    $vpy = Join-Path $venv "Scripts\python.exe"
+    $have = if (Test-Path $vpy) { Get-PyInfo $vpy @() } else { $null }
+    if (Test-VoiceVer $have) { Write-Host "python: $vpy ($($have.Ver), voice env)"; return $vpy }
+    if ($have) { Write-Host "  $venv has Python $($have.Ver), which voice can't use. Not touching it: rename or remove that folder yourself, then run this again." -ForegroundColor Yellow; return $null }
+
+    $base = Find-BasePython
+    if (-not $base) {
+        Write-Host "No Python 3.10 to 3.13 found on this PC." -ForegroundColor Yellow
+        if (Ask "Install Python 3.12 for your user with winget (~25 MB, from Microsoft's package source)?") { $base = Install-Python312 }
+        if (-not $base) { Write-Host "No usable Python, so voice can't install yet. Nothing was changed." -ForegroundColor Red; return $null }
+    }
+    Write-Host "found Python $($base.Ver): $($base.Path)"
+    if (-not (Ask "Make a separate Python env for voice at $venv? (JARVIS's own Python stays as it is)")) {
+        Write-Host "Stopped. Nothing was changed."; return $null
+    }
+    & $base.Path -m venv $venv | Out-Host
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $vpy)) { Write-Host "Couldn't make $venv." -ForegroundColor Red; return $null }
+    & $vpy -m pip install --quiet --upgrade pip | Out-Host
+    Write-Host "python: $vpy ($($base.Ver), voice env)"
+    return $vpy
+}
