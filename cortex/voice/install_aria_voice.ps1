@@ -26,8 +26,7 @@ foreach ($f in @("aria_voice.py", "voice_engines.py")) {
 Push-Location $Dest
 try {
     if (Ask "pip install faster-whisper, kokoro-onnx, numpy, scipy?") {
-        & $py -m pip install "faster-whisper>=1.1,<2" kokoro-onnx numpy scipy
-        if ($LASTEXITCODE -ne 0) { throw "pip install failed. Run this again after fixing the error above." }
+        if (-not (Invoke-VoicePip $py @("faster-whisper>=1.1,<2", "kokoro-onnx", "numpy", "scipy"))) { throw "pip install failed. Run this again after fixing the error above." }
     }
     if (Ask "Download Kokoro voice files (~115 MB) to models\?") {
         $rel = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
@@ -39,7 +38,7 @@ try {
             if (Test-Path $out) { Write-Host "  have $m"; continue }
             Write-Host "  downloading $m"
             $part = "$out.part"
-            Invoke-WebRequest "$rel/$m" -OutFile $part -UseBasicParsing
+            Save-VoiceFile "$rel/$m" $part
             if ((Get-FileHash $part -Algorithm SHA256).Hash -ne $sha[$m]) {
                 Remove-Item $part -Force   # our own half-download, never your file
                 throw "$m failed its hash check. Nothing was installed for it."

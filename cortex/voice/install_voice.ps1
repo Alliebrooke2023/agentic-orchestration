@@ -46,11 +46,10 @@ New-Item -ItemType Directory -Force -Path (Join-Path $Jarvis "models") | Out-Nul
 Push-Location $Jarvis
 try {
     if (Ask "pip install voice libs into the voice env (openwakeword 0.4.0, faster-whisper, sounddevice, scipy, + flask for the self-tests)?") {
-        & $py -m pip install -r requirements-voice.txt flask
-        if ($LASTEXITCODE -ne 0) { throw "pip install failed. Nothing else was changed; run this again after fixing the error above." }
+        if (-not (Invoke-VoicePip $py @("-r", "requirements-voice.txt", "flask"))) { throw "pip install failed. Nothing else was changed; run this again after fixing the error above." }
     }
     if (Ask "Install Kokoro voice (pip kokoro-onnx) and download its model files (~115 MB) to models\?") {
-        & $py -m pip install kokoro-onnx
+        if (-not (Invoke-VoicePip $py @("kokoro-onnx"))) { throw "pip install kokoro-onnx failed. Run this again; it reuses what already downloaded." }
         $rel = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
         # SHA-256 of the release files (checked 2026-11-29). A file that doesn't match is never used.
         $sha = @{ "kokoro-v1.0.int8.onnx" = "6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb";
@@ -60,7 +59,7 @@ try {
             if (Test-Path $out) { Write-Host "  have $m"; continue }
             Write-Host "  downloading $m"
             $part = "$out.part"
-            Invoke-WebRequest "$rel/$m" -OutFile $part -UseBasicParsing
+            Save-VoiceFile "$rel/$m" $part
             if ((Get-FileHash $part -Algorithm SHA256).Hash -ne $sha[$m]) {
                 Remove-Item $part -Force   # our own half-download, never your file
                 throw "$m failed its hash check. Nothing was installed for it."

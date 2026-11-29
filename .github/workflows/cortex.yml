@@ -70,7 +70,8 @@ jobs:
           $info = Get-PyInfo $py @()
           if (-not (Test-VoiceVer $info)) { throw "voice env has Python $($info.Ver)" }
           if ((Get-Content "$d\find_python.ps1" -Raw) -notmatch '\$\{venv\}\?') { throw "Ask text would lose the folder name" }
-          & $py -m pip install --quiet numpy | Out-Host   # voice_server needs numpy to even start --check
+          if (-not (Invoke-VoicePip $py @("--quiet", "numpy"))) { throw "Invoke-VoicePip failed" }   # voice_server needs numpy to start --check
+          if (Invoke-VoicePip $py @("--quiet", "--no-index", "surely-not-a-real-package-xyz")) { throw "Invoke-VoicePip said ok on a failed install" }
           Push-Location $d
           $ErrorActionPreference = "Continue"   # stderr lines from python are not failures here
           $out = cmd /c "start_voice.cmd --check" 2>&1 | Out-String
