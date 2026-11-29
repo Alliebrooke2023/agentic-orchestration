@@ -12,6 +12,21 @@
   $tmp = Join-Path $env:TEMP "cortex-get"
   $ps = (Get-Process -Id $PID).Path           # same PowerShell you're in, for the child installers
   function Ask($q) { (Read-Host "$q (y/n)").Trim().ToLower() -eq "y" }
+  function Get-Zip($from, $to) {
+    # The zip is ~1.2 MB, but slow or dropping internet can still time it out. 3 tries with a 5-minute
+    # limit each, then Windows' own curl.exe, which retries by itself. Returns $true when the zip arrived.
+    for ($try = 1; $try -le 3; $try++) {
+      try { Invoke-WebRequest $from -OutFile $to -UseBasicParsing -TimeoutSec 300 -ErrorAction Stop; return $true }
+      catch { Write-Host "  download try $try of 3 failed: $($_.Exception.Message)" -ForegroundColor Yellow; Start-Sleep -Seconds (5 * $try) }
+    }
+    if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
+      Write-Host "  trying Windows curl.exe instead..." -ForegroundColor Yellow
+      $ErrorActionPreference = "Continue"
+      & curl.exe -fsSL --retry 5 --retry-delay 5 --connect-timeout 30 --max-time 600 -o $to $from
+      if ($LASTEXITCODE -eq 0 -and (Test-Path $to)) { return $true }
+    }
+    return $false
+  }
   function Run-Installer($file, $argList) {
     # -ExecutionPolicy Bypass only for this one child process. Your machine's policy is not changed.
     & $ps -NoProfile -ExecutionPolicy Bypass -File $file @argList
@@ -19,7 +34,9 @@
   }
 
   Write-Host "Downloading the Cortex stack ($branch)..." -ForegroundColor Cyan
-  Invoke-WebRequest $url -OutFile $zip -UseBasicParsing
+  if (-not (Get-Zip $url $zip)) {
+    Write-Host "Couldn't download from GitHub. This PC's internet looks slow or down right now. Nothing was changed; run the same command again when it's back." -ForegroundColor Red; return
+  }
   if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }   # temp copy from an earlier run only
   Expand-Archive $zip $tmp
   $root = Join-Path $tmp ("agentic-orchestration-" + ($branch -replace "/", "-"))

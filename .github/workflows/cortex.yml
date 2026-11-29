@@ -78,3 +78,19 @@ jobs:
           Pop-Location
           Write-Host $out
           if ($out -notmatch "python: 3\.1[0-3]") { throw "launcher did not use the voice env Python" }
+      - name: get-cortex download retries (Windows PowerShell 5.1)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ast = [System.Management.Automation.Language.Parser]::ParseFile("$PWD\cortex\get-cortex.ps1", [ref]$null, [ref]$null)
+          $fn = $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq "Get-Zip" }, $true) | Select-Object -First 1
+          if (-not $fn) { throw "Get-Zip not found" }
+          Invoke-Expression $fn.Extent.Text
+          $ok = Join-Path $env:RUNNER_TEMP "ok.zip"
+          if (-not (Get-Zip "https://codeload.github.com/$env:GITHUB_REPOSITORY/zip/$env:GITHUB_SHA" $ok)) { throw "real download failed" }
+          if ((Get-Item $ok).Length -lt 100000) { throw "zip too small" }
+          $bad = Join-Path $env:RUNNER_TEMP "bad.zip"
+          $t = Measure-Command { $r = Get-Zip "http://127.0.0.1:9/nothing.zip" $bad }
+          if ($r) { throw "Get-Zip said ok on a dead address" }
+          Write-Host "dead address gave up cleanly after $([int]$t.TotalSeconds)s"
