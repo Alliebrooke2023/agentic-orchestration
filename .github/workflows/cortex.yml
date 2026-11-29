@@ -94,3 +94,4 @@ jobs:
           $t = Measure-Command { $r = Get-Zip "http://127.0.0.1:9/nothing.zip" $bad }
           if ($r) { throw "Get-Zip said ok on a dead address" }
           Write-Host "dead address gave up cleanly after $([int]$t.TotalSeconds)s"
+          exit 0   # curl's own failure code from the dead-address test is expected, not a step failure
