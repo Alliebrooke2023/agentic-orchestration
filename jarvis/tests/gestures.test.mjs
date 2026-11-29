@@ -1,7 +1,7 @@
 // node --test jarvis/tests
 import test from "node:test";
 import assert from "node:assert/strict";
-import { classify, Holder, pinchInfo } from "../gestures.js";
+import { classify, Holder, Pacer, pinchInfo } from "../gestures.js";
 import { makeHand, H } from "./fake_hands.mjs";
 
 test("classifies static poses", () => {
@@ -38,4 +38,37 @@ test("holder fires once after hold, honors cooldown", () => {
   h.update("pinch", 5000);
   assert.equal(h.update("pinch", 9000).fire, null);
   assert.equal(classify([]), "none");
+});
+
+test("holder ignores a short flicker: no restart, no second fire", () => {
+  const h = new Holder(1000, 1500, 250);
+  assert.equal(h.update("open", 0).fire, null);
+  assert.equal(h.update("open", 1000).fire, "open");
+  // a held palm misreads as unknown/four for a frame or two about once a second
+  for (let t = 1023; t < 8000; t += 33) {
+    const g = t % 1200 < 33 ? "unknown" : t % 1200 < 66 ? "four" : "open";
+    assert.equal(h.update(g, t).fire, null, `refired at ${t}`);
+  }
+});
+
+test("holder still switches to a real new gesture after the grace", () => {
+  const h = new Holder(1000, 1500, 250);
+  h.update("open", 0); h.update("open", 1000);
+  let fired = null;
+  for (let t = 3000; t <= 4300 && !fired; t += 33) fired = h.update("fist", t).fire;
+  assert.equal(fired, "fist");
+});
+
+test("pacer spaces detection by recent cost, clamped", () => {
+  const p = new Pacer(33, 250);
+  assert.equal(p.ready(0), true);
+  p.done(0, 80); // CPU model: 80 ms per frame
+  assert.equal(p.gap, 120);
+  assert.equal(p.ready(100), false);
+  assert.equal(p.ready(120), true);
+  for (let i = 0; i < 20; i++) p.done(0, 10); // fast GPU
+  assert.equal(p.gap, 33);
+  for (let i = 0; i < 40; i++) p.done(0, 900); // stall
+  assert.equal(p.gap, 250);
+  assert.ok(p.fps >= 1);
 });

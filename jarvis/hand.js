@@ -1,9 +1,14 @@
 // jarvis/hand.js -- HUD logic. Camera turns ON only by a tap. Nothing is stored or sent.
 import * as THREE from "./vendor/three.module.js";
-import { classify, pinchInfo, Holder } from "./gestures.js";
+import { classify, pinchInfo, Holder, Pacer } from "./gestures.js";
 import { camOptions, pickCam } from "./cams.js";
 const $ = (id) => document.getElementById(id), TEST = location.search.includes("test=1");
-const log = (h) => { $("log").innerHTML = h + "\n" + $("log").innerHTML.slice(0, 6000); };
+let lastLine = "", reps = 0; // repeated lines collapse to "reset (x3)"
+const log = (h) => {
+  const L = $("log");
+  if (h === lastLine) { reps += 1; L.innerHTML = L.innerHTML.replace(/^[^\n]*/, `${h} (x${reps})`); return; }
+  lastLine = h; reps = 1; L.innerHTML = h + "\n" + L.innerHTML.slice(0, 6000);
+};
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
 
 // ---- scene
@@ -115,7 +120,7 @@ requestAnimationFrame(frame);
 window.jarvis = { feed: (list) => onHands(list, performance.now()), classify, holo, goal, answer, get pending() { return pending; } };
 
 // ---- vision: OFF by default. Only a tap turns it ON. Code may turn it OFF, never ON.
-let stream = null, lmk = null, live = false, lastSeen = 0, raf = 0;
+let stream = null, lmk = null, live = false, lastSeen = 0, raf = 0, delegate = "?";
 const IDLE_OFF_MS = 5 * 60 * 1000;
 function lamp(on) {
   $("lamp").textContent = on ? "CAMERA LIVE" : "CAMERA OFF"; $("lamp").classList.toggle("on", on);
@@ -131,8 +136,8 @@ async function loadModel() {
   const { FilesetResolver, HandLandmarker } = await import("./vendor/vision_bundle.mjs");
   const files = await FilesetResolver.forVisionTasks(new URL("vendor/wasm", location.href).href);
   const opts = (delegate) => ({ baseOptions: { modelAssetPath: "vendor/hand_landmarker.task", delegate }, runningMode: "VIDEO", numHands: 2 });
-  try { return await HandLandmarker.createFromOptions(files, opts("GPU")); }
-  catch { log("GPU busy or missing, using CPU"); return HandLandmarker.createFromOptions(files, opts("CPU")); }
+  try { const m = await HandLandmarker.createFromOptions(files, opts("GPU")); delegate = "GPU"; return m; }
+  catch { log("GPU busy or missing, using CPU"); delegate = "CPU"; return HandLandmarker.createFromOptions(files, opts("CPU")); }
 }
 // ---- camera picker: built-in or USB. Labels show once the browser has camera permission.
 const store = { get: () => { try { return localStorage.getItem("jarvis.cam"); } catch { return null; } },
@@ -156,21 +161,25 @@ async function visionOn() { // called only from a user action (button tap or cam
     $("g").textContent = "starting";
     lmk = lmk || (await loadModel());
     const id = $("cam").value;
-    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, ...(id ? { deviceId: { exact: id } } : {}) }, audio: false });
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 }, ...(id ? { deviceId: { exact: id } } : {}) }, audio: false });
     const label = stream.getVideoTracks()[0].label;
     await refreshCams(); // labels appear after permission
     const now = stream.getVideoTracks()[0].getSettings().deviceId; if (now) { $("cam").value = now; store.set(now); }
-    log("camera: " + esc(label));
+    const st = stream.getVideoTracks()[0].getSettings();
+    log(`camera: ${esc(label)} ${st.width || "?"}x${st.height || "?"}@${Math.round(st.frameRate || 0) || "?"}`);
     const v = $("v"); v.srcObject = stream; await v.play();
     live = true; lastSeen = performance.now(); lamp(true); $("g").textContent = "online";
     stream.getVideoTracks()[0].onended = () => visionOff("camera ended");
     let lt = -1;
+    const pacer = new Pacer(); window.jarvis.pacer = pacer; // slow CPU: skip frames instead of lagging
     const loop = () => {
       if (!live) return;
       const now = performance.now();
-      if (v.currentTime !== lt) {
+      if (v.currentTime !== lt && pacer.ready(now)) {
         lt = v.currentTime;
         const res = lmk.detectForVideo(v, now), found = res.landmarks || [];
+        pacer.done(now, performance.now());
+        if (pacer.n === 30) log(`tracking on ${delegate}: ${Math.round(pacer.avg)} ms per frame, ~${pacer.fps} fps`);
         if (found.length) lastSeen = now;
         onHands(found, now); window.jarvis.frames = (window.jarvis.frames || 0) + 1;
       }
