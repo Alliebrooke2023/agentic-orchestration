@@ -20,7 +20,7 @@ Code lives in `jarvis/` on main (merged from PR #8). Status as of 2026-11-29.
 | 1   | Mark PR #8 ready, merge into main                                                | You                          | Done 2026-11-28 (`db791f7`)         |
 | 2   | Build + test HUD standalone in a container, ship a download zip                  | Thread: Build and test HUD   | In progress                         |
 | 3   | Wire HUD into JARVIS / dash agent (port 5055)                                    | Thread: Wire HUD into JARVIS | In progress                         |
-| 4   | Decide PR #5: close it, or rebase after #8 (both edit camwall + lockfile)        | You                          | Open                                |
+| 4   | Decide PR #5: close it, or rebase after #8 (both edit camwall + lockfile)        | You                          | Closed 2026-11-29, replaced by #8   |
 | 5   | Add `jarvis/` to the Cortex installer (`swarm-cortex.zip` + setup menu)          | Claude (this thread)         | Done on PR #8 (`d719771`)           |
 | 6   | Browser smoke test: load `hand.html?test=1`, feed fake landmarks, check YES gate | Claude (this thread)         | Done on PR #8: 8/8 pass             |
 | 7   | Real camera test on Cortex: built-in + USB cam, GPU then CPU fallback            | You, on Cortex               | Not started                         |
