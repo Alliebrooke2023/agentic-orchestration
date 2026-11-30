@@ -89,7 +89,7 @@
     "tailwindcss-animate": "^1.0.7",
     "three": "^0.183.2",
     "vaul": "^1.1.2",
-    "zod": "^4.3.6"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.4",
@@ -110,7 +110,7 @@
     "eslint-config-next": "^16.1.6",
     "jsdom": "^28.1.0",
     "kill-port": "^2.0.1",
-    "postcss": "^8.5",
+    "postcss": "^8.5.33",
     "prettier": "^3.8.1",
     "prettier-plugin-tailwindcss": "^0.7.2",
     "tailwindcss": "^4.1.9",

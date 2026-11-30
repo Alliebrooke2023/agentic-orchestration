@@ -1,10 +1,11 @@
 import { z } from "zod"
 
 export const envSchema = z.object({
-  NEXT_PUBLIC_ASAP_PROTOCOL_URL: z.preprocess(
-    (v) => (v === "" ? undefined : v),
-    z.string().url().default("https://asap-protocol.vercel.app"),
-  ),
+  NEXT_PUBLIC_ASAP_PROTOCOL_URL: z
+    .string()
+    .optional()
+    .transform((v) => (v ? v : "https://asap-protocol.vercel.app"))
+    .pipe(z.string().url()),
 })
 
 export type EnvSchema = z.infer<typeof envSchema>

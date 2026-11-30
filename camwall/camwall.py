@@ -196,10 +196,16 @@ def token_ok(value):
     return bool(value) and secrets.compare_digest(str(value), TOKEN)
 
 
+def loopback(host):
+    return host in ("127.0.0.1", "localhost", "::1")
+
+
 @app.before_request
 def auth():
     """Every route needs the token. The token is never put in the page: a valid
     ?t= link sets an HttpOnly, SameSite=Strict cookie and redirects without it."""
+    if not TOKEN:  # only when bound to this PC (--host 127.0.0.1)
+        return
     if token_ok(request.args.get("t")) and request.method == "GET" and request.path == "/":
         resp = redirect("/")
         resp.set_cookie(COOKIE, TOKEN, httponly=True, samesite="Strict")
@@ -265,12 +271,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--demo", type=int, default=0, help="add N synthetic cams")
     ap.add_argument("--port", type=int, default=8765)
-    ap.add_argument("--host", default="0.0.0.0")
+    ap.add_argument("--host", default="0.0.0.0", help="127.0.0.1 = this PC only, no token")
     ap.add_argument("--token", default="", help="access token (random one is generated if omitted)")
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--auto", action="store_true", help="auto-add discovered local+ONVIF cams")
     a = ap.parse_args()
-    TOKEN = a.token or secrets.token_urlsafe(16)
+    TOKEN = a.token or ("" if loopback(a.host) else secrets.token_urlsafe(16))
     if os.path.exists(CFG) and not a.demo:
         for s in json.load(open(CFG)):
             if valid_src(s["src"]):
@@ -280,8 +286,9 @@ def main():
             add_cam(d["name"], d["src"], d["kind"])
     for i in range(a.demo):
         add_cam(f"Demo {i + 1}", f"demo:{i + 1}", "demo")
-    url = f"http://localhost:{a.port}/?t={TOKEN}"
-    print(f"CamWall open: {url}\nPhone/remote: http://<this-pc-ip>:{a.port}/?t={TOKEN}  (keep this link private)")
+    t = f"/?t={TOKEN}" if TOKEN else ""
+    url = f"http://localhost:{a.port}{t}"
+    print(f"CamWall open: {url}\nPhone/remote: http://<this-pc-ip>:{a.port}{t}  (keep this link private)")
     if not a.no_browser:
         import webbrowser
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()
