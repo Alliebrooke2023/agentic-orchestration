@@ -307,11 +307,37 @@ class BrainTests(unittest.TestCase):
         self.assertEqual(j.sent[-1][0], "yes")
 
     def test_risky_word_forms_still_ask(self):
-        for text in ("killing chrome", "deleted files cleanup", "shutting down cortex", "please terminate it"):
+        for text in ("killing chrome", "deleted files cleanup", "shutting down cortex", "please terminate it",
+                     "begin deleting the folder", "start removing old backups", "erasing the drive",
+                     "terminating the job", "overwriting config", "wiping the disk"):
             b, j, said, _ = brain()
             b.hear(text)
             self.assertEqual(j.sent, [], text)
             self.assertTrue(b.view()["pending"], text)
+
+    def test_answer_window_starts_after_slow_question(self):
+        spoken, j, clk = [], FakeJarvis(), Clock()
+
+        def slow_say(text):  # first Kokoro run on a slow CPU: 20 s to speak the question
+            spoken.append(text)
+            clk.t += 20
+        b = Brain(CFG, j, slow_say, now=clk)
+        b.hear("delete the logs")
+        clk.t += 5
+        b.hear("yes")
+        self.assertEqual([m for m, _ in j.sent], ["delete the logs"])
+
+    def test_jarvis_question_window_starts_after_it_is_spoken(self):
+        spoken, j, clk = [], FakeJarvis(reply=lambda m: {"reply": "Delete 4 files? Reply YES to confirm."}), Clock()
+
+        def slow_say(text):
+            spoken.append(text)
+            clk.t += 20
+        b = Brain(CFG, j, slow_say, now=clk)
+        b.hear("tidy the logs")
+        clk.t += 5
+        b.hear("yes")
+        self.assertEqual([m for m, _ in j.sent][-1], "YES")
 
     def test_safe_words_do_not_ask(self):
         b, j, said, _ = brain()

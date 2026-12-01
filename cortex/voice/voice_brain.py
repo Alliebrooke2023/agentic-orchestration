@@ -41,10 +41,11 @@ def has_word(text, words):
 
 
 def has_risky(text, words):
-    """Like has_word, but a risky word also matches its other forms: kill -> kills, killing, killed."""
+    """Like has_word, but a risky word also matches its other forms: kill -> kills, killing, killed,
+    and delete -> deleting, deleted (a trailing e drops before -ing)."""
     low = re.sub(r"[^a-z' ]+", " ", text.lower())
     for w in words:
-        parts = [re.escape(p) + r"\w*" for p in w.lower().split()]
+        parts = [re.escape(p[:-1] if len(p) > 3 and p.endswith("e") else p) + r"\w*" for p in w.lower().split()]
         if re.search(r"\b" + r"\s+".join(parts) + r"\b", low):
             return w
     return None
@@ -154,9 +155,12 @@ class Brain:
             return {"heard": self.heard, "reply": self.reply, "pending": p and {"question": p["question"]}}
 
     def _ask(self, question, action):
-        self.pending = {"question": question, "action": action, "until": self.now() + self.cfg["confirm_s"]}
+        ask = {"question": question, "action": action, "until": self.now() + self.cfg["confirm_s"]}
+        self.pending = ask
         self.log("ask", question=question, action=action)
         self.say(question)
+        if self.pending is ask:  # the answer window starts once the question has been heard, not before
+            ask["until"] = self.now() + self.cfg["confirm_s"]
         return {"asked": question}
 
     def _target(self):
@@ -284,8 +288,12 @@ class Brain:
         if isinstance(r, dict) and r.get("down"):
             self.say("I can't reach JARVIS on port 5055.")
             return {"ran": action, "result": r}
+        ask = None
         if needs_yes(r, text):
-            self.pending = {"question": text, "action": {"type": "chat", "message": "YES", "context": {"source": "voice"}},
-                            "until": self.now() + self.cfg["confirm_s"]}
+            ask = {"question": text, "action": {"type": "chat", "message": "YES", "context": {"source": "voice"}},
+                   "until": self.now() + self.cfg["confirm_s"]}
+            self.pending = ask
         self.say(speakable(text))
+        if ask is not None and self.pending is ask:  # window starts after JARVIS's question is spoken
+            ask["until"] = self.now() + self.cfg["confirm_s"]
         return {"ran": action, "result": r}
