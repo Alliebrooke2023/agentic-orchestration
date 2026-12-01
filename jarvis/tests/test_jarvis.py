@@ -63,6 +63,27 @@ class T(unittest.TestCase):
         self.assertEqual(call(self.base + "/cmd", {"gesture": "fist"}, "http://evil.example")[0], 403)
         self.assertEqual(call(self.base + "/cmd", {"gesture": "fist"})[0], 403)
 
+    def test_dns_rebinding_host_refused(self):
+        port = self.srv.server_address[1]
+        for path, body in (("/config", None), ("/cmd", {"gesture": "fist"})):
+            req = urllib.request.Request(self.base + path, data=json.dumps(body).encode() if body else None,
+                                         headers={"Host": f"evil.example:{port}", "Origin": self.origin})
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                urllib.request.urlopen(req, timeout=10)
+            self.assertEqual(e.exception.code, 403, path)
+
+    def test_bad_content_length_does_not_hang(self):
+        import http.client
+        port = self.srv.server_address[1]
+        for n in ("-1", "abc"):
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            c.putrequest("POST", "/cmd")
+            c.putheader("Origin", self.origin)
+            c.putheader("Content-Length", n)
+            c.endheaders()
+            self.assertEqual(c.getresponse().status, 400, n)  # empty body -> no gesture
+            c.close()
+
     def test_cooldown(self):
         app = jarvis.App(self.tmp, cooldown=60)
         self.assertEqual(app.run("fist")[0], 200)

@@ -1,0 +1,21 @@
+{
+  "_note": "JARVIS voice settings. Aria Base urls (aria_voice.py, port 8000 for both): e.g. http://aria-base:8000/v1/audio/transcriptions and http://aria-base:8000/v1/audio/speech. Empty url = that engine is skipped. Engines are tried in order; a dead one is skipped for 60 s.",
+  "jarvis_url": "http://127.0.0.1:5055",
+  "listen": {"host": "127.0.0.1", "port": 8460},
+  "mic": {"device": null},
+  "wake": {"model": "hey_jarvis", "threshold": 0.5, "cooldown_s": 2.0, "chime": true, "follow_ups": 1},
+  "record": {"max_s": 8, "silence_s": 0.9, "start_timeout_s": 4, "ratio": 3.0, "min_rms": 250},
+  "stt": {
+    "order": ["remote", "local"],
+    "local": {"model": "base.en", "device": "cpu", "compute_type": "int8"},
+    "remote": {"url": "", "model": "small.en", "timeout_s": 6}
+  },
+  "tts": {
+    "order": ["kokoro_remote", "kokoro", "piper", "sapi", "print"],
+    "kokoro_remote": {"url": "", "voice": "bm_george", "timeout_s": 6},
+    "kokoro": {"model": "models/kokoro-v1.0.int8.onnx", "voices": "models/voices-v1.0.bin", "voice": "bm_george", "lang": "en-gb"},
+    "piper": {"model": "models/en_GB-alan-medium.onnx"}
+  },
+  "point": {"fresh_s": 5},
+  "confirm_s": 12
+}

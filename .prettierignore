@@ -11,3 +11,6 @@ camwall/
 
 # Jarvis hand HUD (own tooling; vendor/ is downloaded libs)
 jarvis/
+
+# Cortex voice + dashboard (own tooling; Windows installers)
+cortex/
