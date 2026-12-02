@@ -8,6 +8,8 @@ Run python -m unittest test_tasker_chat in this directory with Flask and request
 
 Observed in the development workspace: the unittest passed with a mocked model. Windows, live Ollama and the Galaxy were not exercised.
 
+The generated Tasker XML parsed successfully and its loop target was checked. The two-turn model mock received the Jarvis style instruction. Actual Tasker import, speech playback and humour quality on the chosen model still need device checks.
+
 ## Parked acceptance on Galaxy S25
 
 - [ ] Start with the manual Tasker task. Say “Remember the number 42.” After hearing the reply, wait ten seconds and ask “What number did I give you?” Check for 42 without another press.
