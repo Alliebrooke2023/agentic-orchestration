@@ -8,7 +8,17 @@ This optional chat-only Python adapter uses the local Ollama API. It has its own
 
 Phone use requires a separately approved private HTTPS route to the adapter, restricted to the intended Galaxy. Keep the token out of URLs, exported profiles, screenshots and logs. Configure it on the phone privately. Starting the adapter alone does not enable remote access.
 
-## Tasker on the Galaxy
+## Import JARVIS Talk on the Galaxy
+
+Download JARVIS_Talk.tsk.xml from this folder. In Tasker long-press the Tasks tab, choose Import Task, then select the downloaded XML. In the Vars tab set %JarvisUrl to the approved private HTTPS origin ending in .ts.net and %JarvisToken to the adapter token. Enter both locally. Tasker variables and backups may contain secrets. Keep configured backups private. Review the imported HTTP actions for POST and certificate validation enabled. Allow microphone access.
+
+Run JARVIS Talk with the play button while parked. It starts a session, listens through Android's selected recognizer, speaks each answer and listens again. Say “Jarvis, stop listening” or cancel the speech prompt to end it. A recognition timeout can also end capture. Test offline recognition before sharing private speech. This starter task needs a reachable adapter. It does not register a steering-wheel trigger or a Bluetooth disconnect handler. Add the disconnect exit task to a duplicate car profile after verifying the event on the phone.
+
+## Personality
+
+The adapter sends a short voice style instruction with every turn. Expect a practical answer with occasional dry British humour. Say “Keep it serious” for a straight answer. Actual delivery depends on the installed model.
+
+## Tasker action reference
 
 Duplicate the existing profile before editing. First run the new task manually while parked. Use Tasker HTTP Request actions with POST, JSON bodies, Content-Type application/json and Authorization Bearer followed by a space and the token in the Authorization header. Use JSON serialization for dictated text so quotes and newlines are escaped. Keep the server URL fixed. Disable simultaneous copies of the task.
 
