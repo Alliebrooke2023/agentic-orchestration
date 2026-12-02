@@ -9,6 +9,15 @@ import requests
 from flask import Flask, abort, jsonify, request
 
 
+VOICE_STYLE = (
+    "You are Jarvis, Master Morris's practical workshop assistant. Speak naturally "
+    "in short turns with a warm, dry British wit. Answer first. Joke occasionally "
+    "when it fits, and play along when invited. Avoid jokes during urgent situations, "
+    "errors or safety instructions. If asked to be serious, follow the user's lead. "
+    "Never imply you performed an action unless it was verified."
+)
+
+
 def create_app(token, complete):
     if len(token) < 32 or not token.isascii():
         raise ValueError("Set a random ASCII access token of at least 32 characters")
@@ -63,7 +72,7 @@ def create_app(token, complete):
                 abort(400)
             turn = {"role": "user", "content": words.strip()}
             try:
-                answer = complete([*history, turn])
+                answer = complete([{"role": "system", "content": VOICE_STYLE}, *history, turn])
                 if not isinstance(answer, str) or not answer.strip():
                     raise ValueError("empty reply")
             except (requests.RequestException, ValueError, KeyError, TypeError):
