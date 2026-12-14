@@ -17,14 +17,13 @@ def status():
         "t": now,
         "voice": {"src": "demo", "state": ["idle", "listening", "thinking", "speaking"][k // 15],
                   "heard": "hey jarvis, run that", "reply": "Running stack status.", "pending": None,
-                  "stt": ["remote", "local"], "tts": ["kokoro_remote", "kokoro", "piper", "sapi", "print"],
-                  "aria": {"src": "demo", "stt": "cpu", "tts": True}},
+                  "stt": ["remote", "local"], "tts": ["kokoro_remote", "kokoro", "piper", "sapi", "print"]},
         "links": {"jarvis": "demo", "hud": "demo"},
         "nodes": {"src": "demo", "nodes": [
             {"name": "Cortex", "role": "front end", "host": "127.0.0.1", "src": "demo",
              "ports": {"JARVIS": True, "Voice": True, "HUD": True, "Ollama": True}},
-            {"name": "Aria Base", "role": "brain", "host": "100.64.0.2", "src": "demo",
-             "ports": {"Ollama": True, "Hivemind": True, "Aria": True, "NEXUS": False, "aria_voice": True}},
+            {"name": "Home Base", "role": "brain", "host": "100.64.0.2", "src": "demo",
+             "ports": {"Ollama": True, "Hivemind": True, "NEXUS": False}},
             {"name": "S25", "role": "pocket", "host": "100.64.0.3", "src": "demo", "ports": {"Ollama": k < 40}}]},
         "ollama": {"src": "demo", "nodes": [
             {"name": "Cortex", "src": "demo", "budget_gb": 3.1, "budget_kind": "free RAM", "models": [
@@ -32,7 +31,7 @@ def status():
                 {"name": "llama3.2:3b", "gb": 2.0, "params": "3.2B", "quant": "Q4_K_M", "fits": True},
                 {"name": "qwen2.5-coder:7b", "gb": 4.7, "params": "7.6B", "quant": "Q4_K_M", "fits": False}],
              "loaded": [{"name": "llama3.2:3b", "gb": 2.6, "vram_gb": 0.0}]},
-            {"name": "Aria Base", "src": "demo", "budget_gb": 6.0, "budget_kind": "VRAM", "models": [
+            {"name": "Home Base", "src": "demo", "budget_gb": 6.0, "budget_kind": "VRAM", "models": [
                 {"name": "qwen2.5:7b", "gb": 4.7, "params": "7.6B", "quant": "Q4_K_M", "fits": True},
                 {"name": "moondream:1.8b", "gb": 1.7, "params": "1.8B", "quant": "Q4_0", "fits": True}],
              "loaded": []},

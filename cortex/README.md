@@ -13,8 +13,8 @@ irm https://raw.githubusercontent.com/Alliebrooke2023/agentic-orchestration/clau
 
 ## Security notes
 
-- Every server binds to 127.0.0.1 by default. The dashboard and Aria voice also accept a
-  Tailscale address (100.64.0.0/10) and refuse 0.0.0.0 and LAN addresses.
+- Every server binds to 127.0.0.1 by default. The dashboard also accepts a
+  Tailscale address (100.64.0.0/10) and refuses 0.0.0.0 and LAN addresses.
 - Every server checks the `Host` header (DNS rebinding) and refuses cross-site POSTs.
 - Commands only run from the whitelist in `jarvis.json` / `hud.json`, after a YES.
 - Voice asks YES before risky words (kill, delete, shutdown, send, pay...), in any form (killing, deleted).

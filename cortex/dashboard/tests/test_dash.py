@@ -44,14 +44,13 @@ class Live(unittest.TestCase):
         self.assertEqual(v["state"], "listening")
         self.assertEqual(v["pending"], "Kill stack status?")
         self.assertEqual(v["stt"], ["remote", "local"])
-        self.assertEqual(v["aria"], {"src": "live", "stt": "cpu", "tts": True})
 
     def test_nodes(self):
         n = {x["name"]: x for x in self.s["nodes"]["nodes"]}
         self.assertEqual(n["Cortex"]["src"], "live")
         self.assertTrue(n["Cortex"]["ports"]["JARVIS"])
         self.assertFalse(n["Cortex"]["ports"]["HUD"])
-        self.assertFalse(n["Aria Base"]["ports"]["NEXUS"])
+        self.assertFalse(n["Home Base"]["ports"]["NEXUS"])
         self.assertEqual(n["S25"]["src"], "unset")
 
     def test_links(self):
@@ -59,9 +58,9 @@ class Live(unittest.TestCase):
 
     def test_ollama_fit(self):
         o = {x["name"]: x for x in self.s["ollama"]["nodes"]}
-        aria = o["Aria Base"]
-        self.assertEqual((aria["budget_gb"], aria["budget_kind"]), (4.0, "VRAM"))
-        fits = {m["name"]: m["fits"] for m in aria["models"]}
+        base = o["Home Base"]
+        self.assertEqual((base["budget_gb"], base["budget_kind"]), (4.0, "VRAM"))
+        fits = {m["name"]: m["fits"] for m in base["models"]}
         self.assertEqual(fits, {"llama3.2:3b": True, "qwen2.5-coder:7b": False})  # 2.0*1.3<=4, 4.7*1.3>4
         self.assertEqual(o["Cortex"]["budget_kind"], "free RAM")
         self.assertEqual(o["Cortex"]["loaded"][0]["name"], "llama3.2:3b")
@@ -102,13 +101,12 @@ class Offline(unittest.TestCase):
         cfg = {"timeout_s": 1.0, "jarvis_url": f"http://127.0.0.1:{dead}", "voice_url": f"http://127.0.0.1:{dead}",
                "hud_url": f"http://127.0.0.1:{dead}",
                "nodes": [{"name": "Cortex", "role": "front end", "host": "127.0.0.1", "ports": {"Ollama": dead}},
-                         {"name": "Aria Base", "role": "brain", "host": "", "ports": {"aria_voice": 8000, "Ollama": 11434}}],
+                         {"name": "Home Base", "role": "brain", "host": "", "ports": {"Ollama": 11434}}],
                "printers": [{"name": "Ender", "url": f"http://127.0.0.1:{dead}"}]}
         t = time.time()
         s = probe.status(cfg, None)
         self.assertLess(time.time() - t, 3.0)
         self.assertEqual(s["voice"]["src"], "offline")
-        self.assertEqual(s["voice"]["aria"]["src"], "unset")
         self.assertEqual(s["nodes"]["src"], "offline")
         self.assertEqual(s["ollama"]["nodes"][0]["src"], "offline")
         self.assertEqual(s["print"]["printers"][0]["src"], "offline")
@@ -209,7 +207,7 @@ class Http(unittest.TestCase):
 class Bind(unittest.TestCase):
     def test_safe_bind(self):
         for h, ok in (("127.0.0.1", True), ("100.101.2.3", True), ("0.0.0.0", False), ("192.168.1.5", False),
-                      ("aria-base", False), ("::", False), ("::1", True)):
+                      ("home-base", False), ("::", False), ("::1", True)):
             self.assertEqual(dash_server.safe_bind(h), ok, h)
 
     def test_main_refuses_any(self):

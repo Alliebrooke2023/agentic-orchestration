@@ -7,13 +7,13 @@ Point at a HUD panel and say **"that one"** / **"run that"** / **"kill that"**: 
 ```
 mic -> voice_server.py (8460, Cortex)
         wake word   openWakeWord "hey_jarvis" (CPU, offline, model ships in the pip package)
-        your words  faster-whisper on Aria Base (if set) -> faster-whisper base.en on Cortex
+        your words  faster-whisper on Home Base (if set) -> faster-whisper base.en on Cortex
         "that"      GET 5055/voice/target  <- HUD posts the panel your index finger aims at
         risky words wait for YES (say "yes", thumbs-up, or tap YES in the HUD)
         text        POST 5055/api/chat (same X-Jarvis gate as the web page)
-        reply       Kokoro on Aria Base -> Kokoro on Cortex -> Piper -> Windows voice -> printed
+        reply       Kokoro on Home Base -> Kokoro on Cortex -> Piper -> Windows voice -> printed
 ```
-Offline first: with no internet and Aria Base off, it still works on Cortex alone.
+Offline first: with no internet and Home Base off, it still works on Cortex alone.
 
 ## Install (Cortex, PowerShell)
 ```powershell
@@ -66,26 +66,17 @@ Then `.\start_voice.cmd --devices`, pick your mic's number, and `.\start_voice.c
 node --test tests\point.test.mjs tests\gestures.test.mjs tests\cams.test.mjs tests\real_hands.test.mjs
 ```
 
-## Aria Base (optional, better ears and voice)
-Aria runs one small Python process, `aria_voice.py`, on port 8000. No Docker: on 16 GB of RAM, Docker's VM alone eats 2 to 4 GB.
-Speech runs on Aria's CPU (`--cpu`), so all of the GTX's VRAM stays with Ollama. On Aria Base, PowerShell:
-```powershell
-cd $env:USERPROFILE\Downloads
-Expand-Archive .\jarvis_voice.zip -DestinationPath .\jarvis_voice -Force
-powershell -ExecutionPolicy Bypass -File .\jarvis_voice\install_aria_voice.ps1
-$env:USERPROFILE\AISuite\aria_voice\start_aria_voice.cmd
-```
-It binds to Aria's Tailscale IP only and refuses `0.0.0.0`. Then on Cortex, in `voice.json`:
+## Remote speech (optional, better ears and voice)
+Point voice at any OpenAI-style speech server on another machine (for example speaches or Kokoro-FastAPI
+on your Home Base over Tailscale). In `voice.json` on Cortex:
 ```json
-"stt": {"remote": {"url": "http://<aria-tailscale-ip>:8000/v1/audio/transcriptions"}},
-"tts": {"kokoro_remote": {"url": "http://<aria-tailscale-ip>:8000/v1/audio/speech"}}
+"stt": {"remote": {"url": "http://<home-base-tailscale-ip>:8000/v1/audio/transcriptions"}},
+"tts": {"kokoro_remote": {"url": "http://<home-base-tailscale-ip>:8000/v1/audio/speech"}}
 ```
-Aria off = Cortex takes over in about 6 s, then skips Aria for 60 s.
-GPU whisper later (only if the GTX has 8 GB VRAM or more): `pip install nvidia-cublas-cu12 nvidia-cudnn-cu12` on Aria, and drop `--cpu` from `start_aria_voice.cmd`.
+Remote off = Cortex takes over in about 6 s, then skips the remote for 60 s.
 
 ## Files (in your JARVIS folder)
     voice_server.py      the 8460 server + mic loop
-    aria_voice.py        Aria Base speech server (8000); here only so the tests can check it
     voice_engines.py     mic, wake word, recorder, STT, TTS, fallbacks
     voice_brain.py       "that" -> panel, YES gate, talks to 5055
     voice_bridge.py      5055 routes at /voice/ (target, state, confirm, point.js)
@@ -100,7 +91,7 @@ GPU whisper later (only if the GTX has 8 GB VRAM or more): `pip install nvidia-c
 - The HUD sends only the panel id. The label comes from `hud\hud.json`, never from the page.
 - HUD commands still run only what is in `hud.json`, with their own audit line.
 - YES answers are audited as `voice confirm:yes/no`.
-- Camera video and mic audio never leave Cortex unless you set an Aria url (then audio goes to Aria over Tailscale).
+- Camera video and mic audio never leave Cortex unless you set a remote speech url (then audio goes to that server over Tailscale).
 
 ## Licenses
 openWakeWord, faster-whisper, Kokoro, kokoro-onnx: Apache/MIT. Piper is GPL: it runs as a separate process, not inside JARVIS.

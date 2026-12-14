@@ -2,7 +2,7 @@
 """Voice layer tests. No mic, no speakers, no internet needed.
 Run from the JARVIS folder:  python -m unittest discover -s tests -p "test_voice*.py" -v
 Uses: the real "hey jarvis" wake model on recorded test speech, a copy of JARVIS v2 app.py with a stand-in core\\,
-a fake swarm, a fake Aria Base. Never touches your real app.py."""
+a fake swarm, a fake remote speech server. Never touches your real app.py."""
 import json
 import os
 import shutil
@@ -23,7 +23,6 @@ import numpy as np
 SRC = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SRC))
 import add_voice  # noqa: E402
-import aria_voice as av  # noqa: E402
 import voice_engines as ve  # noqa: E402
 import voice_server as vs  # noqa: E402
 from voice_brain import Brain, clean, speakable  # noqa: E402
@@ -346,7 +345,7 @@ class BrainTests(unittest.TestCase):
 
     def test_yes_window_expires(self):
         b, j, said, clk = brain()
-        b.hear("reboot aria")
+        b.hear("reboot the box")
         clk.t += CFG["confirm_s"] + 1
         self.assertIsNone(b.view()["pending"])
         self.assertIn("error", b.confirm(True))
@@ -379,7 +378,7 @@ class Boom:
     name = "boom"
 
     def transcribe(self, a):
-        raise OSError("aria off")
+        raise OSError("remote off")
 
 
 class Echo:
@@ -389,7 +388,7 @@ class Echo:
         return f"{len(a)} samples"
 
 
-class FakeAria(BaseHTTPRequestHandler):
+class FakeRemote(BaseHTTPRequestHandler):
     seen = []
 
     def log_message(self, *a):
@@ -397,7 +396,7 @@ class FakeAria(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
-        FakeAria.seen.append((self.path, self.headers["Content-Type"], body))
+        FakeRemote.seen.append((self.path, self.headers["Content-Type"], body))
         if self.path.endswith("/transcriptions"):
             out, ctype = json.dumps({"text": " kill that "}).encode(), "application/json"
         else:
@@ -412,13 +411,13 @@ class FakeAria(BaseHTTPRequestHandler):
 class EngineTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.aria = ThreadingHTTPServer(("127.0.0.1", 0), FakeAria)
-        threading.Thread(target=cls.aria.serve_forever, daemon=True).start()
-        cls.url = f"http://127.0.0.1:{cls.aria.server_address[1]}"
+        cls.remote = ThreadingHTTPServer(("127.0.0.1", 0), FakeRemote)
+        threading.Thread(target=cls.remote.serve_forever, daemon=True).start()
+        cls.url = f"http://127.0.0.1:{cls.remote.server_address[1]}"
 
     @classmethod
     def tearDownClass(cls):
-        cls.aria.shutdown()
+        cls.remote.shutdown()
 
     def test_warm_up_never_raises(self):
         class Warm(Echo):
@@ -442,7 +441,7 @@ class EngineTests(unittest.TestCase):
         with self.assertRaises(ve.Unavailable):
             ve.Chain([Boom()], log=lambda *a: None).call("transcribe", np.zeros(10))
 
-    def test_aria_down_falls_back_fast(self):
+    def test_remote_down_falls_back_fast(self):
         dead = ve.RemoteSTT(f"http://127.0.0.1:{free_port()}/v1/audio/transcriptions", timeout_s=1)
         c = ve.Chain([dead, Echo()], log=lambda *a: None)
         t = time.time()
@@ -452,7 +451,7 @@ class EngineTests(unittest.TestCase):
     def test_remote_stt_openai_style(self):
         r = ve.RemoteSTT(self.url + "/v1/audio/transcriptions")
         self.assertEqual(r.transcribe(np.zeros(1600, np.int16)), "kill that")
-        path, ctype, body = FakeAria.seen[-1]
+        path, ctype, body = FakeRemote.seen[-1]
         self.assertTrue(ctype.startswith("multipart/form-data; boundary="))
         self.assertIn(b"RIFF", body)
         self.assertIn(b"small.en", body)
@@ -460,7 +459,7 @@ class EngineTests(unittest.TestCase):
     def test_remote_kokoro(self):
         a, rate = ve.KokoroRemote(self.url + "/v1/audio/speech").synth("Online.")
         self.assertEqual((len(a), rate), (2400, 24000))
-        self.assertEqual(json.loads(FakeAria.seen[-1][2])["voice"], "bm_george")
+        self.assertEqual(json.loads(FakeRemote.seen[-1][2])["voice"], "bm_george")
 
     def test_missing_local_engines_say_unavailable(self):
         with self.assertRaises(ve.Unavailable):
@@ -470,12 +469,12 @@ class EngineTests(unittest.TestCase):
         if os.name != "nt":
             with self.assertRaises(ve.Unavailable):
                 ve.Sapi().synth("x")
-        self.assertEqual(vs.make_tts(CFG).names(), ["kokoro", "piper", "sapi", "print"])  # no Aria url yet
+        self.assertEqual(vs.make_tts(CFG).names(), ["kokoro", "piper", "sapi", "print"])  # no remote url yet
         self.assertEqual(vs.make_stt(CFG).names(), ["local"])
-        aria = vs.merge(CFG, {"stt": {"remote": {"url": "http://aria:8000/v1/audio/transcriptions"}},
-                              "tts": {"kokoro_remote": {"url": "http://aria:8880/v1/audio/speech"}}})
-        self.assertEqual(vs.make_tts(aria).names()[0], "kokoro_remote")
-        self.assertEqual(vs.make_stt(aria).names(), ["remote", "local"])
+        remote = vs.merge(CFG, {"stt": {"remote": {"url": "http://home-base:8000/v1/audio/transcriptions"}},
+                                "tts": {"kokoro_remote": {"url": "http://home-base:8880/v1/audio/speech"}}})
+        self.assertEqual(vs.make_tts(remote).names()[0], "kokoro_remote")
+        self.assertEqual(vs.make_stt(remote).names(), ["remote", "local"])
 
     def test_recorder(self):
         rec, loud = ve.Recorder(silence_s=0.4), (np.sin(np.arange(1280) / 3) * 4000).astype(np.int16)
@@ -703,78 +702,6 @@ class FakeMouth:
 
     def synth(self, text, voice=None, speed=1.0):
         return ve.wav_bytes(np.zeros(2400, np.int16), 24000)
-
-
-class AriaVoiceTests(unittest.TestCase):
-    """aria_voice.py on Aria Base must speak the exact API that voice_server's RemoteSTT / KokoroRemote call."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.port = free_port()
-        cls.srv = av.serve(FakeEars(), FakeMouth(), "127.0.0.1", cls.port)
-        cls.url = f"http://127.0.0.1:{cls.port}"
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.srv.shutdown()
-        cls.srv.server_close()
-
-    def test_jarvis_clients_work_against_it(self):
-        stt = ve.RemoteSTT(self.url + "/v1/audio/transcriptions")
-        self.assertEqual(stt.transcribe(np.zeros(16000, np.int16)), "heard 16000 samples")
-        a, rate = ve.KokoroRemote(self.url + "/v1/audio/speech").synth("Online.")
-        self.assertEqual((len(a), rate), (2400, 24000))
-        self.assertEqual(call(self.url + "/health"), (200, {"ok": True, "stt": "cpu", "tts": True}))
-
-    def test_refuses_browsers_bad_input_and_lan(self):
-        code, _ = call(self.url + "/v1/audio/speech", {"input": "hi"}, {"Origin": "http://evil.example"})
-        self.assertEqual(code, 403)
-        self.assertEqual(call(self.url + "/v1/audio/speech", {"input": " "})[0], 400)
-        self.assertEqual(call(self.url + "/v1/audio/transcriptions", {"x": 1})[0], 400)
-        with self.assertRaises(SystemExit):
-            av.safe_host("0.0.0.0")
-        with self.assertRaises(SystemExit):
-            av.safe_host("aria.local")
-        self.assertEqual(av.safe_host("100.64.1.2"), "100.64.1.2")
-        self.assertEqual(av.safe_host("127.0.0.1"), "127.0.0.1")
-        with self.assertRaises(SystemExit):
-            av.safe_host("192.168.1.20")  # LAN: anyone on the wifi could use Aria's ears
-
-    def test_whisper_falls_back_to_cpu_and_stops_retrying(self):
-        tried = []
-
-        class Stt:
-            def __init__(self, model, device, ct):
-                tried.append((device, ct))
-                self.device = device
-
-            def warm(self):
-                if self.device == "cuda":
-                    raise RuntimeError("cudnn_ops64_9.dll not found")
-
-            def transcribe(self, a):
-                return "ok"
-        real, ve.LocalSTT = ve.LocalSTT, Stt
-        try:
-            e = av.Ears("small.en")
-            self.assertEqual(e.load(), "cpu")
-            self.assertEqual(tried[-1], ("cpu", "int8"))
-            self.assertEqual(av.Ears("small.en", cpu=True).load(), "cpu")
-            self.assertEqual(tried[-1], ("cpu", "int8"))
-
-            class Dead(Stt):
-                def warm(self):
-                    raise RuntimeError("no model")
-            ve.LocalSTT = Dead
-            d = av.Ears("small.en")
-            with self.assertRaises(ve.Unavailable):
-                d.transcribe(np.zeros(10, np.int16))
-            n = len(tried)
-            with self.assertRaises(ve.Unavailable):
-                d.transcribe(np.zeros(10, np.int16))
-            self.assertEqual(len(tried), n)  # remembered the failure, no slow CUDA retry per command
-        finally:
-            ve.LocalSTT = real
 
 
 class PatchAndConfig(unittest.TestCase):
