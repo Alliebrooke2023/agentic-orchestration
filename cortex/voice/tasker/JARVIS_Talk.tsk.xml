@@ -1,0 +1,25 @@
+<TaskerData sr="" dvi="1" tv="6.3.15">
+<Task sr="task731"><id>731</id><nme>JARVIS Talk</nme><pri>6</pri>
+<Action sr="act0" ve="7"><code>129</code><Str sr="arg0" ve="3">var jarbase = String(global("JarvisUrl") || "").replace(/\/+$/, "");
+if (!/^https:\/\/[a-z0-9.-]+\.ts\.net(?::[0-9]+)?$/i.test(jarbase) || String(global("JarvisToken") || "").length &lt; 32) {
+  flash("Set JarvisUrl and JarvisToken first.");
+  throw new Error("Private endpoint setup required");
+}</Str><Str sr="arg1" ve="3"></Str><Int sr="arg2" val="1"/><Int sr="arg3" val="90"/></Action>
+<Action sr="act1" ve="7"><code>339</code><Int sr="arg1" val="1"/><Str sr="arg2" ve="3">%jarbase/session</Str><Str sr="arg3" ve="3">Authorization:Bearer %JarvisToken
+Content-Type:application/json</Str><Str sr="arg4" ve="3"></Str><Str sr="arg5" ve="3">{}</Str><Str sr="arg6" ve="3"></Str><Str sr="arg7" ve="3"></Str><Int sr="arg8" val="100"/><Int sr="arg9" val="0"/><Int sr="arg10" val="0"/></Action>
+<Action sr="act2" ve="7"><code>129</code><Str sr="arg0" ve="3">var jarsession = JSON.parse(http_data).session;
+if (!jarsession) throw new Error("Session unavailable");</Str><Str sr="arg1" ve="3"></Str><Int sr="arg2" val="1"/><Int sr="arg3" val="90"/></Action>
+<Action sr="act3" ve="7"><code>129</code><Str sr="arg0" ve="3">var choices = getVoice("Speak to Jarvis", "free", 30);
+var words = Array.isArray(choices) ? choices[0] : choices;
+var jarpath = words &amp;&amp; words !== "undefined" ? "turn" : "stop";
+var jarbody = JSON.stringify({session:jarsession, text:words || ""});</Str><Str sr="arg1" ve="3"></Str><Int sr="arg2" val="1"/><Int sr="arg3" val="90"/></Action>
+<Action sr="act4" ve="7"><code>339</code><Int sr="arg1" val="1"/><Str sr="arg2" ve="3">%jarbase/%jarpath</Str><Str sr="arg3" ve="3">Authorization:Bearer %JarvisToken
+Content-Type:application/json</Str><Str sr="arg4" ve="3"></Str><Str sr="arg5" ve="3">%jarbody</Str><Str sr="arg6" ve="3"></Str><Str sr="arg7" ve="3"></Str><Int sr="arg8" val="100"/><Int sr="arg9" val="0"/><Int sr="arg10" val="0"/></Action>
+<Action sr="act5" ve="7"><code>129</code><Str sr="arg0" ve="3">var result = JSON.parse(http_data);
+var jaragain = "no";
+if (result.reply &amp;&amp; !result.stopped) {
+  if (say(result.reply, undefined, undefined, "media", 5, 5) !== false) jaragain = "yes";
+}</Str><Str sr="arg1" ve="3"></Str><Int sr="arg2" val="1"/><Int sr="arg3" val="90"/></Action>
+<Action sr="act6" ve="7"><code>135</code><Int sr="arg0" val="0"/><Int sr="arg1" val="4"/><Str sr="arg2" ve="3"></Str><ConditionList sr="if"><Condition sr="c0" ve="3"><lhs>%jaragain</lhs><op>2</op><rhs>yes</rhs></Condition></ConditionList></Action>
+</Task>
+</TaskerData>
