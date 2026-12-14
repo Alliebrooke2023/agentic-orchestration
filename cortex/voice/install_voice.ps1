@@ -21,7 +21,7 @@ $py = Get-VoicePython $Jarvis   # its own env (.voice-venv): finds Python 3.10-3
 if (-not $py) { exit 1 }
 
 $files = @(
-    "voice_server.py", "voice_engines.py", "voice_brain.py", "voice_bridge.py", "add_voice.py", "voice.json", "aria_voice.py",
+    "voice_server.py", "voice_engines.py", "voice_brain.py", "voice_bridge.py", "add_voice.py", "voice.json",
     "requirements-voice.txt", "find_python.ps1", "start_voice.cmd", "start_voice_hidden.vbs", "README_VOICE.md", "voice\point.js",
     "hud_bridge.py", "add_hud.py", "hud\hand.html", "hud\hand.js", "hud\gestures.js", "hud\cams.js", "hud\hud.json", "hud\package.json",
     "tests\test_voice.py", "tests\test_hud_bridge.py", "tests\fixture_app.py", "tests\point.test.mjs",

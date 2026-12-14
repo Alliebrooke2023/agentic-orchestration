@@ -1,4 +1,4 @@
-# Jarvis — 3D hand motion for the swarm / Aria stack
+# Jarvis — 3D hand motion for the swarm
 
 Webcam hand tracking (MediaPipe, 21 joints x 2 hands) drawn as a 3D hologram (three.js).
 Gestures drive the hologram and propose swarm commands behind a YES gate.
@@ -19,7 +19,7 @@ Opens http://127.0.0.1:8481. Pick a camera (top right), tap **Vision ON**.
 - Switch cameras while live: pick another one, the stream restarts on it.
 - Capture cards (DVI/HDMI) show up here too if Windows sees them as a webcam.
 
-## Aria rules it follows
+## Rules it follows
 - **Vision ON only by your tap.** Page loads with the camera off. Lamp badge is red while live.
   Turns OFF on: tap, Esc, tab hidden, camera unplugged, 5 min with no hands. Nothing turns it ON.
 - **YES gate.** A held gesture only *proposes* a command. Thumbs-up or the YES button runs it.
@@ -49,7 +49,7 @@ Opens http://127.0.0.1:8481. Pick a camera (top right), tap **Vision ON**.
 Edit `jarvis.json` to remap. Only commands listed there can run. `thumbs_up` and `open` are reserved.
 
 ## Ports
-8481 (next free slot after Aria Eyes 8479). Change with `--port`.
+8481. Change with `--port`.
 
 ## Swarm location
 Auto-finds `..\swarm`, `..`, or `C:\swarm`. Override: `python jarvis.py --swarm D:\path`.

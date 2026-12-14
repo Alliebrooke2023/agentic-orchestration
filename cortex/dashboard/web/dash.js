@@ -18,18 +18,13 @@ function setPanel(id, src, html) {
 // ---- panels
 function voice(v) {
   if (v.src === "offline") return setPanel("voice", "offline", row("voice 8460", '<span class="warn">not running</span>') +
-    row("start", "start_voice.cmd in your JARVIS folder") + aria(v.aria));
+    row("start", "start_voice.cmd in your JARVIS folder"));
   let h = `<div class="big">${esc(v.state || "idle")}</div>`;
   if (v.pending) h += row("asking", `<span class="warn">${esc(v.pending)}</span> say yes / thumbs-up`);
   h += row("heard", esc(v.heard || "—")) + row("reply", esc(v.reply || "—"));
   h += row("ears", (v.stt || []).map((e) => `<span class="chip">${esc(e)}</span>`).join("→ "));
   h += row("voice", (v.tts || []).map((e) => `<span class="chip">${esc(e)}</span>`).join("→ "));
-  setPanel("voice", v.src, h + aria(v.aria));
-}
-function aria(a) {
-  if (!a || a.src === "unset") return row("Aria ears", '<span class="dim">set Aria Base host in dash.json</span>');
-  if (a.src === "offline") return row("Aria ears", `${dot(false)}<span class="warn">down, Cortex base.en takes over</span>`);
-  return row("Aria ears", `${dot(true)}whisper on ${esc(a.stt)} · Kokoro ${a.tts ? "ready" : "off"}`);
+  setPanel("voice", v.src, h);
 }
 function nodes(n) {
   const h = n.nodes.map((x) => {
@@ -44,7 +39,7 @@ function ollama(o) {
   const h = o.nodes.map((n) => {
     if (n.src === "unset") return row(n.name, '<span class="dim">host not set</span>');
     if (n.src === "offline") return row(n.name, `${dot(false)}<span class="warn">Ollama down</span>`);
-    const budget = n.budget_gb == null ? `<span class="dim">${n.name === "Aria Base" ? "set vram_gb in dash.json · " + VRAM_TIP : "fit unknown"}</span>`
+    const budget = n.budget_gb == null ? `<span class="dim">${n.name === "Home Base" ? "set vram_gb in dash.json · " + VRAM_TIP : "fit unknown"}</span>`
       : `${esc(n.budget_kind)} ${n.budget_gb} GB (needs size ×1.3)`;
     const ms = n.models.map((m) => `<div>${m.fits === true ? '<span class="fit">✔</span>' : m.fits === false ? '<span class="nofit">✖</span>' : "·"} ${esc(m.name)} <span class="dim">${m.gb} GB ${esc(m.quant || "")}</span></div>`).join("");
     const ld = n.loaded.length ? n.loaded.map((m) => `${esc(m.name)} ${m.gb} GB${m.vram_gb ? ` (${m.vram_gb} on GPU)` : ""}`).join(", ") : '<span class="dim">none</span>';

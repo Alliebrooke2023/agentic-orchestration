@@ -153,7 +153,7 @@ def serve(dash, host, port, extra_hosts=()):
 
 def check(dash):
     s = dash.status()
-    print("voice 8460     :", s["voice"]["src"], "| aria ears:", s["voice"]["aria"]["src"])
+    print("voice 8460     :", s["voice"]["src"])
     print("jarvis / hud   :", s["links"])
     for n in s["nodes"]["nodes"]:
         print(f"node {n['name']:<10}:", n["src"], {k: ("up" if v else "down") for k, v in n["ports"].items()})

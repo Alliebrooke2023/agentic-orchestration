@@ -71,21 +71,7 @@ def voice(cfg, t):
                    pending=(st.get("pending") or {}).get("question"), stt=st.get("stt", []), tts=st.get("tts", []))
     except (OSError, ValueError):
         pass
-    aria = node_by_role(cfg, "brain")
-    port = aria and aria.get("ports", {}).get("aria_voice")
-    if not aria or not aria.get("host") or not port:
-        out["aria"] = {"src": "unset"}
-    else:
-        try:
-            h = get_json(_base(aria["host"], port) + "/health", t)
-            out["aria"] = {"src": "live", "stt": h.get("stt"), "tts": bool(h.get("tts"))}
-        except (OSError, ValueError):
-            out["aria"] = {"src": "offline"}
     return out
-
-
-def node_by_role(cfg, role):
-    return next((n for n in cfg.get("nodes", []) if n.get("role") == role), None)
 
 
 def nodes(cfg, t):

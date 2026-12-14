@@ -7,9 +7,9 @@ JARVIS (5055), the voice server (8460) and the HUD (8481) are not changed.
 ## Panels
 | Panel | Rating | Data |
 |---|---|---|
-| Voice + pointing | ★9 | LIVE from voice server 8460 `/state` (state, heard, reply, YES question, ears/voice chain) + Aria ears `aria_voice` `/health` |
-| Nodes over Tailscale | ★8 | LIVE port checks: Cortex, Aria Base, S25 (phone ears) |
-| Ollama models + fit | — | LIVE `/api/tags` + `/api/ps` per node. Fit = size ×1.3 vs free RAM (Cortex) or `vram_gb` (Aria) |
+| Voice + pointing | ★9 | LIVE from voice server 8460 `/state` (state, heard, reply, YES question, ears/voice chain) |
+| Nodes over Tailscale | ★8 | LIVE port checks: Cortex, Home Base, S25 (phone ears) |
+| Ollama models + fit | — | LIVE `/api/tags` + `/api/ps` per node. Fit = size ×1.3 vs free RAM (Cortex) or `vram_gb` (Home Base) |
 | Swarm agents | — | LIVE from `C:\swarm` files: agents, runs, last result, pending mail. Run buttons = jarvis.json commands, YES first |
 | Print Forge | ★7 | LIVE Moonraker 7125 per printer: state, %, temps, error text |
 | Memory constellation | ★7 | LIVE star map of swarm `state\memory.jsonl` (cyan good, amber bad). Tap a star. mem0 later |
@@ -42,7 +42,7 @@ Opens http://127.0.0.1:8490/
 ```
 
 ## Set it up (dash.json)
-- Aria Base `"host"`: its Tailscale IP. `"vram_gb"`: your GTX VRAM (unlocks the fit check).
+- Home Base `"host"`: its Tailscale IP. `"vram_gb"`: your GTX VRAM (unlocks the fit check).
 - S25 `"host"`: its Tailscale IP (Termux Ollama on 11434).
 - Printers `"url"`: `http://<printer-ip>:7125`. Empty = NOT SET.
 - `"links"`: buttons in the top bar.

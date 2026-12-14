@@ -1,5 +1,5 @@
 # C:\swarm\dashboard\tests\fakes.py
-"""Fake backends for tests: voice 8460, aria_voice, Ollama, Moonraker, JARVIS, HUD, plus a fake swarm folder."""
+"""Fake backends for tests: voice 8460, Ollama, Moonraker, JARVIS, HUD, plus a fake swarm folder."""
 import json
 import socket
 import threading
@@ -61,7 +61,6 @@ class Fakes:
     def __init__(self, root):
         self.servers = []
         _, self.voice = self._add({"/state": VOICE, "/health": {"ok": True}}, host_check=True)
-        _, self.aria_voice = self._add({"/health": {"ok": True, "stt": "cpu", "tts": True}})
         _, self.ollama = self._add({"/api/tags": TAGS, "/api/ps": PS, "/api/version": {"version": "0.9.0"}})
         _, self.moon = self._add({"/printer/objects/query?print_stats&extruder&heater_bed&display_status": MOON})
         _, self.jarvis = self._add({"/api/state": {"ok": True}})
@@ -75,8 +74,8 @@ class Fakes:
             "nodes": [
                 {"name": "Cortex", "role": "front end", "host": "127.0.0.1",
                  "ports": {"JARVIS": self.jarvis, "Voice": self.voice, "Ollama": self.ollama, "HUD": dead}},
-                {"name": "Aria Base", "role": "brain", "host": "127.0.0.1", "vram_gb": 4,
-                 "ports": {"Ollama": self.ollama, "aria_voice": self.aria_voice, "NEXUS": dead}},
+                {"name": "Home Base", "role": "brain", "host": "127.0.0.1", "vram_gb": 4,
+                 "ports": {"Ollama": self.ollama, "NEXUS": dead}},
                 {"name": "S25", "role": "pocket", "host": "", "ports": {"Ollama": 11434}}],
             "printers": [{"name": "Ender 3 Pro", "url": f"http://127.0.0.1:{self.moon}"},
                          {"name": "Centauri Carbon", "url": f"http://127.0.0.1:{dead}"},

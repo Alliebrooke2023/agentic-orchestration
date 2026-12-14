@@ -1,5 +1,5 @@
 {
-  "_note": "JARVIS voice settings. Aria Base urls (aria_voice.py, port 8000 for both): e.g. http://aria-base:8000/v1/audio/transcriptions and http://aria-base:8000/v1/audio/speech. Empty url = that engine is skipped. Engines are tried in order; a dead one is skipped for 60 s.",
+  "_note": "JARVIS voice settings. Optional remote speech (any OpenAI-style server, e.g. speaches / Kokoro-FastAPI on your Home Base): e.g. http://home-base:8000/v1/audio/transcriptions and http://home-base:8000/v1/audio/speech. Empty url = that engine is skipped. Engines are tried in order; a dead one is skipped for 60 s.",
   "jarvis_url": "http://127.0.0.1:5055",
   "listen": {"host": "127.0.0.1", "port": 8460},
   "mic": {"device": null},

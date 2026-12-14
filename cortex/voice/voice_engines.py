@@ -1,6 +1,6 @@
 # %USERPROFILE%\AISuite\jarvis2\voice_engines.py
 """Ears and mouth for JARVIS voice. Mic, wake word, recorder, speech-to-text, text-to-speech.
-Every engine is optional: if one is missing or Aria Base is off, the next one in the list is used."""
+Every engine is optional: if one is missing or a remote server is off, the next one in the list is used."""
 import glob
 import io
 import json
@@ -175,7 +175,7 @@ class Recorder:
 
 # ---------------------------------------------------------------- engine chain with fallback
 class Chain:
-    """Tries engines in order. One that fails is skipped for `cooldown` seconds (Aria Base off, etc)."""
+    """Tries engines in order. One that fails is skipped for `cooldown` seconds (remote server off, etc)."""
 
     def __init__(self, engines, cooldown=60, log=print):
         self.engines, self.cooldown, self.log, self.bad = engines, cooldown, log, {}
@@ -211,7 +211,7 @@ class Chain:
 
 def _post(url, body, ctype, timeout):
     req = urllib.request.Request(url, data=body, headers={"Content-Type": ctype})
-    with urllib.request.urlopen(req, timeout=timeout) as r:  # nosec B310 - your own Aria Base URL from voice.json
+    with urllib.request.urlopen(req, timeout=timeout) as r:  # nosec B310 - your own remote speech URL from voice.json
         return r.read()
 
 
@@ -279,7 +279,7 @@ class LocalSTT:
 
 
 class RemoteSTT:
-    """Any OpenAI-style /v1/audio/transcriptions server (aria_voice.py on Aria Base, or speaches)."""
+    """Any OpenAI-style /v1/audio/transcriptions server (e.g. speaches on your Home Base)."""
     name = "remote"
 
     def __init__(self, url, model="small.en", timeout_s=6):
@@ -299,7 +299,7 @@ class RemoteSTT:
 
 # ---------------------------------------------------------------- text to speech
 class KokoroRemote:
-    """aria_voice.py on Aria Base (or Kokoro-FastAPI): OpenAI-style /v1/audio/speech."""
+    """Kokoro-FastAPI or any OpenAI-style /v1/audio/speech server (e.g. on your Home Base)."""
     name = "kokoro_remote"
 
     def __init__(self, url, voice="bm_george", timeout_s=6, speed=1.0):

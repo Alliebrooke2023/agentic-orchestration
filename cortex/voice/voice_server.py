@@ -71,7 +71,7 @@ def load_config(path=HERE / "voice.json"):
 
 def make_stt(cfg, log=print):
     s, eng = cfg["stt"], {"local": lambda: ve.LocalSTT(**s["local"]), "remote": lambda: ve.RemoteSTT(**s["remote"])}
-    skip = set() if s["remote"]["url"] else {"remote"}  # no Aria url = not set up, stay quiet about it
+    skip = set() if s["remote"]["url"] else {"remote"}  # no remote url = not set up, stay quiet about it
     return ve.Chain([eng[n]() for n in s["order"] if n in eng and n not in skip], cfg["fallback_cooldown_s"], log)
 
 
@@ -256,7 +256,7 @@ def check(cfg):
     print("piper voice:", ok((HERE / cfg["tts"]["piper"]["model"]).is_file()))
     print("windows voice (sapi):", ok(os.name == "nt"))
     print("JARVIS 5055:", "up" if not Jarvis(cfg["jarvis_url"], 2)._call("/api/state", None, 2).get("down") else "DOWN")
-    for name, url in (("Aria STT", cfg["stt"]["remote"]["url"]), ("Aria TTS", cfg["tts"]["kokoro_remote"]["url"])):
+    for name, url in (("Remote STT", cfg["stt"]["remote"]["url"]), ("Remote TTS", cfg["tts"]["kokoro_remote"]["url"])):
         print(f"{name}:", url or "off (no url in voice.json)")
 
 

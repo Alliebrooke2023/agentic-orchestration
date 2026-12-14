@@ -1,7 +1,7 @@
 # What was tested (Nov 29, 2026, Linux container, Python 3.13, node 22, Chrome headless 153)
 
 ## Passed
-- 20 Python tests (evidence\test_log.txt), against fake voice 8460, fake aria_voice, fake Ollama, fake Moonraker,
+- 20 Python tests (evidence\test_log.txt), against fake voice 8460, fake Ollama, fake Moonraker,
   fake JARVIS/HUD and a fake swarm folder:
   - every panel reads LIVE with right values (voice YES question, port up/down, Ollama fit at 4 GB VRAM, print 42 %, temps)
   - dead hosts read OFFLINE, empty hosts NOT SET, all down returns in under 3 s
