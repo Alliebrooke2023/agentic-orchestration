@@ -43,18 +43,67 @@ export function classify(lm) {
 }
 
 // fires once when the same gesture is held `holdMs`; then waits `cooldownMs`.
+// A different reading must last `graceMs` before it replaces the held gesture, so a one-frame
+// flicker (open -> unknown -> open) neither restarts the hold nor fires the gesture again.
+const NEUTRAL = ["none", "unknown", "pinch"];
 export class Holder {
-  constructor(holdMs = 1000, cooldownMs = 3000) {
-    Object.assign(this, { holdMs, cooldownMs, cur: "none", since: 0, last: -1e9, fired: false });
+  constructor(holdMs = 1000, cooldownMs = 3000, graceMs = 250) {
+    Object.assign(this, { holdMs, cooldownMs, graceMs, cur: "none", since: 0, last: -1e9, fired: false, cand: null, candSince: 0 });
   }
   update(g, now) {
-    if (g !== this.cur) { this.cur = g; this.since = now; this.fired = false; }
-    const held = now - this.since;
-    const progress = Math.min(1, held / this.holdMs);
-    if (!this.fired && held >= this.holdMs && now - this.last >= this.cooldownMs && !["none", "unknown", "pinch"].includes(g)) {
+    if (g === this.cur) this.cand = null;
+    else {
+      if (this.cand !== g) { this.cand = g; this.candSince = now; }
+      if (NEUTRAL.includes(this.cur) || now - this.candSince >= this.graceMs) {
+        this.cur = g; this.since = this.candSince; this.fired = false; this.cand = null;
+      }
+    }
+    const held = now - this.since, progress = Math.min(1, held / this.holdMs);
+    if (!this.fired && held >= this.holdMs && now - this.last >= this.cooldownMs && !NEUTRAL.includes(this.cur)) {
       this.fired = true; this.last = now;
-      return { fire: g, progress };
+      return { fire: this.cur, progress };
     }
     return { fire: null, progress: this.fired ? 1 : progress };
   }
+}
+
+// paces hand detection so a slow CPU model can't starve drawing and the video.
+// Waits about 1.5x the recent detection time between runs, within [minMs, maxMs].
+export class Pacer {
+  constructor(minMs = 33, maxMs = 250) {
+    Object.assign(this, { minMs, maxMs, avg: 0, n: 0, last: -1e9 });
+  }
+  get gap() {
+    return Math.min(this.maxMs, Math.max(this.minMs, this.avg * 1.5));
+  }
+  ready(now) {
+    return now - this.last >= this.gap;
+  }
+  done(start, end) {
+    const cost = Math.max(0, end - start);
+    this.avg = this.n ? this.avg * 0.8 + cost * 0.2 : cost;
+    this.n += 1; this.last = start;
+  }
+  get fps() {
+    return Math.round(1000 / Math.max(this.gap, this.avg));
+  }
+}
+// One frame in flight to the tracking worker. A frame that never comes back (worker hung) is
+// dropped after stallMs so tracking can't freeze silently; `stalls` counts those for the log.
+export class FrameGate {
+  constructor(stallMs = 2000) {
+    Object.assign(this, { stallMs, busy: false, sentAt: 0, stalls: 0 });
+  }
+  take(now) {
+    if (this.busy && now - this.sentAt >= this.stallMs) { this.busy = false; this.stalls += 1; }
+    if (this.busy) return false;
+    this.busy = true; this.sentAt = now; return true;
+  }
+  release() {
+    this.busy = false;
+  }
+}
+// ?hands=2 turns on two-hand zoom; one hand is the default because it is about half the work on CPU.
+export function handCount(search) {
+  return /(?:^|[?&])hands=2(?:&|$)/.test(search || "") ? 2 : 1;
 }

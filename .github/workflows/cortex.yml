@@ -1,0 +1,102 @@
+name: Cortex
+
+on:
+  push:
+    branches: [main]
+    paths: ["cortex/**", "jarvis/get-jarvis.ps1", ".github/workflows/cortex.yml"]
+  pull_request:
+    paths: ["cortex/**", "jarvis/get-jarvis.ps1", ".github/workflows/cortex.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install flask numpy scipy
+      - name: voice tests
+        working-directory: cortex/voice
+        run: python -m unittest discover -s tests -v
+      - name: dashboard tests
+        working-directory: cortex/dashboard
+        run: python -m unittest discover -s tests -v
+      - name: no "$name?" in PowerShell strings (PowerShell reads the ? as part of the name and prints nothing)
+        if: runner.os == 'Linux'
+        run: "! grep -rnE '\\$[A-Za-z_][A-Za-z0-9_]*\\?' --include=*.ps1 cortex jarvis"
+      - name: PowerShell scripts parse
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $bad = 0
+          foreach ($f in Get-ChildItem cortex, jarvis -Recurse -Filter *.ps1) {
+            $err = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$err) | Out-Null
+            if ($err) { $bad++; $err | ForEach-Object { Write-Host "$($f.Name): $($_.Message)" } } else { Write-Host "ok $($f.Name)" }
+          }
+          if ($bad) { exit 1 }
+      - name: PowerShell scripts parse (Windows PowerShell 5.1)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $bad = 0
+          foreach ($f in Get-ChildItem cortex, jarvis -Recurse -Filter *.ps1) {
+            $err = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$err) | Out-Null
+            if ($err) { $bad++; $err | ForEach-Object { Write-Host "$($f.Name): $($_.Message)" } } else { Write-Host "ok $($f.Name)" }
+          }
+          if ($bad) { exit 1 }
+      - name: voice Python finder and launcher (Windows PowerShell 5.1)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          function Ask($q) { Write-Host "ASK: $q -> y"; $true }
+          . .\cortex\voice\find_python.ps1
+          $d = Join-Path $env:RUNNER_TEMP "voicetest"
+          Copy-Item cortex\voice $d -Recurse
+          $py = Get-VoicePython $d
+          if (-not $py -or -not (Test-Path $py)) { throw "no voice env made" }
+          $again = Get-VoicePython $d          # second run reuses it, asks nothing
+          if ($again -ne $py) { throw "second run did not reuse $py" }
+          $info = Get-PyInfo $py @()
+          if (-not (Test-VoiceVer $info)) { throw "voice env has Python $($info.Ver)" }
+          if ((Get-Content "$d\find_python.ps1" -Raw) -notmatch '\$\{venv\}\?') { throw "Ask text would lose the folder name" }
+          & $py -m pip install --quiet "pip==25.0.1" | Out-Host   # same old pip as on Cortex: no resume
+          if (-not (Invoke-VoicePip $py @("--quiet", "numpy"))) { throw "Invoke-VoicePip failed" }
+          if (-not ((& $py -m pip install --help) -match "--resume-retries")) { throw "pip was not updated to one that resumes downloads" }   # voice_server needs numpy to start --check
+          if (Invoke-VoicePip $py @("--quiet", "--no-index", "surely-not-a-real-package-xyz")) { throw "Invoke-VoicePip said ok on a failed install" }
+          Push-Location $d
+          $ErrorActionPreference = "Continue"   # stderr lines from python are not failures here
+          $out = cmd /c "start_voice.cmd --check" 2>&1 | Out-String
+          $typed = cmd /c "echo exit| start_voice.cmd --type" 2>&1 | Out-String
+          Pop-Location
+          Write-Host $out
+          if ($out -notmatch "python: 3\.1[0-3]") { throw "launcher did not use the voice env Python" }
+          Write-Host $typed
+          if ($typed -notmatch "Type to JARVIS") { throw "start_voice.cmd --type did not start" }
+      - name: get-cortex download retries (Windows PowerShell 5.1)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ast = [System.Management.Automation.Language.Parser]::ParseFile("$PWD\cortex\get-cortex.ps1", [ref]$null, [ref]$null)
+          $fn = $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq "Get-Zip" }, $true) | Select-Object -First 1
+          if (-not $fn) { throw "Get-Zip not found" }
+          Invoke-Expression $fn.Extent.Text
+          $ok = Join-Path $env:RUNNER_TEMP "ok.zip"
+          if (-not (Get-Zip "https://codeload.github.com/$env:GITHUB_REPOSITORY/zip/$env:GITHUB_SHA" $ok)) { throw "real download failed" }
+          if ((Get-Item $ok).Length -lt 100000) { throw "zip too small" }
+          $bad = Join-Path $env:RUNNER_TEMP "bad.zip"
+          $t = Measure-Command { $r = Get-Zip "http://127.0.0.1:9/nothing.zip" $bad }
+          if ($r) { throw "Get-Zip said ok on a dead address" }
+          Write-Host "dead address gave up cleanly after $([int]$t.TotalSeconds)s"
+          exit 0   # curl's own failure code from the dead-address test is expected, not a step failure

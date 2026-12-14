@@ -1,0 +1,9 @@
+# %USERPROFILE%\AISuite\jarvis2\requirements-voice.txt  -- python -m pip install -r requirements-voice.txt
+# 0.4.0 ships the "hey jarvis" model inside the package: works offline, no model download
+openwakeword==0.4.0
+faster-whisper>=1.1,<2
+sounddevice>=0.4.6
+numpy>=1.24
+scipy>=1.10
+# optional, own step in install_voice.ps1:  kokoro-onnx  (local Kokoro voice, Python 3.10-3.13)
+# optional, GPL, kept as a separate process:  piper-tts

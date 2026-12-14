@@ -12,6 +12,7 @@ import sys
 import tarfile
 import threading
 import time
+import urllib.error
 import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -23,6 +24,7 @@ NPM = [  # (tarball, sha512 integrity, {member in tgz: saved name})
     ("https://registry.npmjs.org/@mediapipe/tasks-vision/-/tasks-vision-0.10.14.tgz",
      "vOifgZhkndgybdvoRITzRkIueWWSiCKuEUXXK6Q4FaJsFvRJuwgg++vqFUMlL0Uox62U5aEXFhHxlhV7Ja5e3Q==",
      {"package/vision_bundle.mjs": "vision_bundle.mjs",
+      "package/vision_bundle.cjs": "vision_bundle.cjs",  # classic build for hand_worker.js
       "package/wasm/vision_wasm_internal.js": "wasm/vision_wasm_internal.js",
       "package/wasm/vision_wasm_internal.wasm": "wasm/vision_wasm_internal.wasm",
       "package/wasm/vision_wasm_nosimd_internal.js": "wasm/vision_wasm_nosimd_internal.js",
@@ -33,21 +35,62 @@ NPM = [  # (tarball, sha512 integrity, {member in tgz: saved name})
 ]
 MODEL = ("https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
          "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1")
-TYPES = {".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript",
+TYPES = {".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".cjs": "text/javascript",
          ".wasm": "application/wasm", ".task": "application/octet-stream", ".json": "application/json"}
 RESERVED = {"thumbs_up", "open"}
-STATIC = {"hand.html", "hand.js", "gestures.js", "cams.js"}
+STATIC = {"hand.html", "hand.js", "hand_worker.js", "gestures.js", "cams.js"}
 
 
-def _get(url):
-    with urllib.request.urlopen(url, timeout=120) as r:  # nosec B310 - fixed https URLs above
-        return r.read()
+def _get(url, tries=8, wait=time.sleep):
+    """Download with resume. A half file waits in vendor/.dl, so a drop or a rerun picks up where it stopped."""
+    part = VENDOR / ".dl" / (url.rsplit("/", 1)[-1] + ".part")
+    part.parent.mkdir(parents=True, exist_ok=True)
+    for n in range(1, tries + 1):
+        have = part.stat().st_size if part.exists() else 0
+        req = urllib.request.Request(url, headers={"Range": f"bytes={have}-"} if have else {})
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:  # nosec B310 - fixed https URLs above
+                if r.status == 206:
+                    total = int(r.headers.get("Content-Range", "/0").rsplit("/", 1)[-1] or 0)
+                    mode = "ab"
+                else:  # server sent the whole file
+                    total, have, mode = int(r.headers.get("Content-Length") or 0), 0, "wb"
+                with open(part, mode) as f:
+                    while True:
+                        chunk = r.read(65536)
+                        if not chunk:
+                            break
+                        f.write(chunk)
+            if total and part.stat().st_size < total:
+                raise OSError(f"connection closed at {part.stat().st_size} of {total} bytes")
+        except urllib.error.HTTPError as e:
+            if e.code == 416 and have:  # nothing left to send: the half file is already whole
+                pass
+            elif n == tries:
+                raise
+            else:
+                print(f"  try {n}/{tries} got HTTP {e.code}, retrying...", flush=True)
+                wait(min(60, 5 * n))
+                continue
+        except (OSError, ValueError) as e:
+            if n == tries:
+                raise SystemExit(f"download stopped: {e}. Run it again and it resumes where it stopped.") from e
+            print(f"  try {n}/{tries} dropped ({e}). Keeping {part.stat().st_size if part.exists() else 0} bytes, "
+                  f"resuming...", flush=True)
+            wait(min(60, 5 * n))
+            continue
+        data = part.read_bytes()
+        part.unlink()  # our own temp file; the checked copy is what gets saved
+        return data
 
 
 def fetch(force=False):
-    if VENDOR.joinpath("hand_landmarker.task").exists() and not force:
+    need = ["hand_landmarker.task"] + [n for _, _, m in NPM for n in m.values()]
+    if all(VENDOR.joinpath(n).exists() for n in need) and not force:  # also fills in files added later
         return
     for url, integ, members in NPM:
+        if not force and all(VENDOR.joinpath(n).exists() for n in members.values()):
+            continue  # got this one on an earlier run
         print("fetch", url)
         data = _get(url)
         if base64.b64encode(hashlib.sha512(data).digest()).decode() != integ:
@@ -57,6 +100,8 @@ def fetch(force=False):
                 out = VENDOR / name
                 out.parent.mkdir(parents=True, exist_ok=True)
                 out.write_bytes(tf.extractfile(m).read())
+    if not force and VENDOR.joinpath("hand_landmarker.task").exists():
+        return
     print("fetch", MODEL[0])
     data = _get(MODEL[0])
     if hashlib.sha256(data).hexdigest() != MODEL[1]:
@@ -95,8 +140,17 @@ class App:
             return 504, {"error": "swarm timed out", "command": cmd}
 
 
+def body_len(headers, cap):
+    """Content-Length as 0..cap. Bad or negative values read nothing instead of hanging the thread."""
+    try:
+        return max(0, min(int(headers.get("Content-Length") or 0), cap))
+    except ValueError:
+        return 0
+
+
 def make_handler(app, port):
     allowed = {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}
+    hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -112,7 +166,15 @@ def make_handler(app, port):
             self.end_headers()
             self.wfile.write(body)
 
+        def ok_host(self):  # DNS-rebinding guard: a web page that renames itself to 127.0.0.1 is refused
+            if self.headers.get("Host") in hosts:
+                return True
+            self.send(403, {"error": "bad host"})
+            return False
+
         def do_GET(self):
+            if not self.ok_host():
+                return
             path = self.path.split("?")[0].lstrip("/") or "hand.html"
             if path == "config":
                 return self.send(200, {"commands": app.commands, "swarm": bool(app.swarm_dir)})
@@ -123,12 +185,14 @@ def make_handler(app, port):
             self.send(200, f.read_bytes(), TYPES[f.suffix])
 
         def do_POST(self):
+            if not self.ok_host():
+                return
             if self.path != "/cmd":
                 return self.send(404, {"error": "not found"})
             if self.headers.get("Origin") not in allowed:  # blocks other websites poking localhost
                 return self.send(403, {"error": "bad origin"})
             try:
-                n = min(int(self.headers.get("Content-Length", 0)), 4096)
+                n = body_len(self.headers, 4096)
                 gesture = json.loads(self.rfile.read(n) or b"{}").get("gesture", "")
             except (ValueError, AttributeError):
                 return self.send(400, {"error": "bad json"})
