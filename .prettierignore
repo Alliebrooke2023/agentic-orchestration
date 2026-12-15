@@ -11,3 +11,6 @@ camwall/
 
 # Jarvis hand HUD (own tooling; vendor/ is downloaded libs)
 jarvis/
+
+# DriftRack marketplace (own tooling, stdlib Python + vanilla JS)
+driftrack/
